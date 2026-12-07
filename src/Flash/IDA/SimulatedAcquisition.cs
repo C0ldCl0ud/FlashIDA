@@ -286,6 +286,34 @@ namespace Flash.IDA
         }
     }
 
+    /// <summary>Audit strict single-engine replay against the declared per-CV counts.</summary>
+    internal sealed class StrictReplayProcessor : ISimulatedScanProcessor
+    {
+        private readonly ISimulatedScanProcessor processor;
+        private readonly Dictionary<string, int> remaining;
+        public StrictReplayProcessor(ReplayGroup[] groups, ISimulatedScanProcessor processor)
+        {
+            this.processor = processor;
+            remaining = groups.ToDictionary(g => RoutedSimulationProcessor.Key(g.cv), g => g.ms1_count);
+        }
+
+        public void Process(SimulatedSpectrum spectrum)
+        {
+            string key = RoutedSimulationProcessor.Key(spectrum.FaimsEnabled ? (double?)spectrum.FaimsCv : null);
+            int count;
+            if (!remaining.TryGetValue(key, out count) || count <= 0)
+                throw new InvalidOperationException("Unexpected source CV or excess scan count in strict replay");
+            processor.Process(spectrum);
+            remaining[key] = count - 1;
+        }
+
+        public void VerifyComplete()
+        {
+            if (remaining.Values.Any(n => n != 0))
+                throw new IOException("Strict replay ended before every declared CV scan was processed");
+        }
+    }
+
     public static class SimulationAcquisitionCli
     {
         public const string Switch = "--simulate-directory";
@@ -348,18 +376,28 @@ namespace Flash.IDA
                             var configured = new HashSet<string>((parameters.Config.Faims.CVValues ?? new double[0])
                                 .Select(cv => RoutedSimulationProcessor.Key(cv)));
                             if (configured.Count == 0) configured.Add("off");
-                            var expected = new HashSet<string>(plan.replay_groups.Select(g => RoutedSimulationProcessor.Key(g.cv)));
-                            // A limited prefix may not visit every configured voltage.
-                            if (!expected.IsSubsetOf(configured) ||
-                                (!plan.max_scans.HasValue && !expected.SetEquals(configured)))
+                            var selected = plan.source_groups ?? plan.replay_groups;
+                            if (plan.requested_cv.HasValue)
+                                selected = selected.Where(g => g.cv.HasValue && Math.Abs(g.cv.Value - plan.requested_cv.Value) <= .01).ToArray();
+                            var expected = new HashSet<string>(selected.Select(g => RoutedSimulationProcessor.Key(g.cv)));
+                            if (!expected.SetEquals(configured))
                                 throw new InvalidOperationException("Native-cycle method CVs do not match selected source CVs.");
                         }
                         parameters.Config.Runtime.LogDir = Path.Combine(directory, "native_cycle");
                         Directory.CreateDirectory(parameters.Config.Runtime.LogDir);
+                        File.WriteAllText(Path.Combine(parameters.Config.Runtime.LogDir, "effective-method.json"),
+                            MethodConfigSerializer.Serialize(parameters.Config));
                         using (var engine = new NativeSimulationEngine(parameters))
                         {
                             var processor = new SimulatedAcquisitionProcessor(engine, writer);
-                            new SimulationDirectoryConsumer(directory, processor).Run();
+                            if (plan == null)
+                                new SimulationDirectoryConsumer(directory, processor).Run();
+                            else
+                            {
+                                var strict = new StrictReplayProcessor(plan.replay_groups, processor);
+                                new SimulationDirectoryConsumer(directory, strict).Run();
+                                strict.VerifyComplete();
+                            }
                         }
                     }
                 }
