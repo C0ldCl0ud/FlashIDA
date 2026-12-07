@@ -2,7 +2,7 @@ name: Standalone FLASHIda simulator (Windows)
 
 on:
   push:
-    branches: [feature/simulated-acquisition]
+    branches: [feature/simulated-acquisition, feature/ida_target_comparison]
     paths:
       - 'src/Flash.Simulator.sln'
       - 'src/Flash.Simulator/**'
