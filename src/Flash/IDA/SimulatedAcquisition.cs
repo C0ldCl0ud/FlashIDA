@@ -62,15 +62,18 @@ namespace Flash.IDA
             if (commands == null) throw new ArgumentNullException("commands");
             this.engine = engine;
             this.commands = commands;
-            commands.WriteLine("sequence\trt_seconds\ttracking_id\tms_level\tpriority\tdisposition\tprecursor_mz\tfaims_cv");
+            commands.WriteLine("sequence\trt_seconds\ttracking_id\tms_level\tpriority\tdisposition\tprecursor_mz\tfaims_cv\tmono_mass\tcharge\tfaims_enabled");
             commands.Flush();
         }
 
         private void Log(SimulatedSpectrum scan, ScanCommand command, string disposition)
         {
-            string precursor = "";
+            string precursor = "", charge = "";
             if (command.NumStages > 0 && command.Stages != null && command.Stages.Length > 0)
+            {
                 precursor = command.Stages[0].PrecursorMz.ToString("R", culture);
+                charge = command.Stages[0].ChargeState.ToString(culture);
+            }
             commands.WriteLine(String.Join("\t", new[]
             {
                 scan.Sequence.ToString(culture),
@@ -80,7 +83,10 @@ namespace Flash.IDA
                 command.Priority.ToString(culture),
                 disposition,
                 precursor,
-                command.FaimsCv.ToString("R", culture)
+                command.FaimsCv.ToString("R", culture),
+                command.MonoMass > 0 ? command.MonoMass.ToString("R", culture) : "",
+                charge,
+                command.FaimsEnabled.ToString(culture)
             }));
             commands.Flush();
         }
