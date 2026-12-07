@@ -132,3 +132,29 @@ Before an upstream PR, build and run `SimulationProtocolTests` and the
 existing regression suite on Windows with the matching DLL, and compare
 command logs against the existing offline harness. The upcoming MS2
 response-provider and virtual C++ scheduling clock are separate changes.
+
+
+## M3 extension: interleaved multi-FAIMS source
+
+The V1 packet format already carries the per-spectrum FAIMS state. New producers
+publish replay-plan.json before the simulator starts. In recorded-cv mode,
+the C# consumer dispatches the chronological stream to separate persistent
+native FLASHIda instances, one per recorded CV, with per-route effective
+methods and log directories. The original method is not modified. Native
+tracking descriptions are passed unmodified to ProcessScan; commands.tsv
+adds a route-namespaced tracking_id plus native_tracking_id, replay_route,
+source_faims_enabled, source_faims_cv and original_scan_number.
+
+For native-cycle mode, the authored FAIMS method CV list must match the
+selected source CVs and one shared native engine is used. A mismatch between
+the next recorded CV and native requested survey CV fails; no spectrum is
+relabeled, discarded or substituted. Both modes check expected per-CV counts
+and publish replay-consumer.json only after successful processing/disposal.
+Older runs without replay-plan.json continue to use strict legacy behavior.
+
+Recorded-CV replay does not reproduce shared adaptive CV selection or
+cross-CV exclusion; it compares independent CV-specific native decisions
+against the same observed MS1 timeline. Strict mode can fail for a recorded
+schedule that differs from live native choices. The fake-engine Windows
+tests establish routing and protocol behavior, not physical instrument
+equivalence or multi-instance compatibility of every native DLL build.
