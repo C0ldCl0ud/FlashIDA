@@ -384,6 +384,39 @@ namespace Flash.Tests
             Assert.Throws<FormatException>(() => plan.Validate());
         }
 
+        [Test, Category("Tier1")]
+        public void StrictReplayAuditsDeclaredCounts()
+        {
+            var engine = new FakeEngine();
+            engine.Commands.Enqueue(Survey(-40, "S1"));
+            engine.Commands.Enqueue(Survey(-60, "S2"));
+            engine.Commands.Enqueue(Survey(-40, "S3"));
+            using (var log = new StringWriter())
+            {
+                var strict = new StrictReplayProcessor(new[] {
+                    new ReplayGroup { cv = -40, ms1_count = 1 },
+                    new ReplayGroup { cv = -60, ms1_count = 1 }
+                }, new SimulatedAcquisitionProcessor(engine, log));
+                strict.Process(LoadSample(ScanText(1, cv: "-40")));
+                Assert.Throws<IOException>(() => strict.VerifyComplete());
+                Assert.Throws<InvalidOperationException>(() => strict.Process(LoadSample(ScanText(2, cv: "-40"))));
+                strict.Process(LoadSample(ScanText(2, cv: "-60")));
+                strict.VerifyComplete();
+                Assert.AreEqual(2, engine.ProcessCount);
+            }
+        }
+
+        [Test, Category("Tier1")]
+        public void PythonManifestDeserializesZeroAndMissingCvSeparately()
+        {
+            string json = "{\"schema_version\":1,\"mode\":\"recorded-cv\",\"scan_count\":2," +
+                "\"replay_groups\":[{\"cv\":0,\"ms1_count\":1},{\"cv\":null,\"ms1_count\":1}]}";
+            var plan = new JavaScriptSerializer().Deserialize<ReplayPlan>(json);
+            plan.Validate();
+            Assert.AreEqual(0.0, plan.replay_groups[0].cv.Value);
+            Assert.IsFalse(plan.replay_groups[1].cv.HasValue);
+        }
+
         private static SimulatedSpectrum LoadSample(string input)
         {
             string file = Path.GetTempFileName();
