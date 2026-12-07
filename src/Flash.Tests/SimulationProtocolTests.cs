@@ -253,7 +253,8 @@ namespace Flash.Tests
             engine.Commands.Enqueue(new ScanCommand
             {
                 MsnLevel = 2, Priority = 1, ScanDescription = "!!$2",
-                FaimsEnabled = 1, FaimsCv = -40.0
+                FaimsEnabled = 1, FaimsCv = -40.0, MonoMass = 12000.0,
+                NumStages = 1, Stages = new[] { new IsolationStage { PrecursorMz = 1001.0, ChargeState = 12 } }
             });
             engine.Commands.Enqueue(new ScanCommand
             {
@@ -270,6 +271,8 @@ namespace Flash.Tests
                 StringAssert.Contains("unfulfilled", log.ToString());
                 StringAssert.Contains("!!$2", log.ToString());
                 StringAssert.Contains("survey_echo", log.ToString());
+                StringAssert.Contains("precursor_mz\tfaims_cv\tmono_mass\tcharge\tfaims_enabled", log.ToString());
+                StringAssert.Contains("unfulfilled\t1001\t-40\t12000\t12\t1", log.ToString());
             }
         }
 
