@@ -287,7 +287,7 @@ namespace Flash.IDA
     }
 
     /// <summary>Audit strict single-engine replay against the declared per-CV counts.</summary>
-    internal sealed class StrictReplayProcessor : ISimulatedScanProcessor
+    public sealed class StrictReplayProcessor : ISimulatedScanProcessor
     {
         private readonly ISimulatedScanProcessor processor;
         private readonly Dictionary<string, int> remaining;
