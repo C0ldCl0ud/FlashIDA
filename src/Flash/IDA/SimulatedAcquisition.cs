@@ -153,12 +153,12 @@ namespace Flash.IDA
             return args != null && args.Length > 0 && args[0] == Switch;
         }
 
-        /// <summary>Flash.exe --simulate-directory DIRECTORY METHOD.json</summary>
+        /// <summary>Flash.Simulator.exe --simulate-directory DIRECTORY METHOD.json</summary>
         public static int Run(string[] args)
         {
             if (args.Length != 3)
             {
-                Console.Error.WriteLine("Usage: Flash.exe --simulate-directory DIRECTORY METHOD.json");
+                Console.Error.WriteLine("Usage: Flash.Simulator.exe --simulate-directory DIRECTORY METHOD.json");
                 return 2;
             }
             try
