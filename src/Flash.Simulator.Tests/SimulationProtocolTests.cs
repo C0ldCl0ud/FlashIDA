@@ -292,6 +292,102 @@ namespace Flash.Tests
             }
         }
 
+        [Test, Category("Tier1")]
+        public void Consumer_JoinsWorkerOnIngestionFailure()
+        {
+            string directory = NewDirectory();
+            using (var entered = new ManualResetEventSlim(false))
+            using (var release = new ManualResetEventSlim(false))
+            {
+                Task run = null;
+                try
+                {
+                    var consumer = new SimulationDirectoryConsumer(directory,
+                        new BlockingProcessor(entered, release), 5, 10);
+                    Publish(directory, 1, ScanText(1));
+                    run = Task.Run(() => consumer.Run());
+                    Assert.IsTrue(entered.Wait(TimeSpan.FromSeconds(5)));
+                    Publish(directory, 2, ScanText(3));
+                    Until(() => (string)State(directory)["state"] == "failed", "failure not published");
+                    Assert.IsFalse(run.IsCompleted, "consumer returned while worker was active");
+                    release.Set();
+                    Assert.Throws<AggregateException>(() => run.Wait());
+                    Assert.IsInstanceOf<FormatException>(run.Exception.GetBaseException());
+                    Assert.AreEqual("failed", State(directory)["state"]);
+                    Assert.AreEqual(1, Convert.ToInt32(State(directory)["last_completed_sequence"]));
+                }
+                finally
+                {
+                    release.Set();
+                    if (run != null)
+                    {
+                        try { run.Wait(); }
+                        catch (AggregateException) { }
+                    }
+                    DeleteDirectory(directory);
+                }
+            }
+        }
+
+        [Test, Category("Tier1")]
+        public void Consumer_DoesNotAcknowledgeFailedProcessing()
+        {
+            string directory = NewDirectory();
+            try
+            {
+                Publish(directory, 1, ScanText(1));
+                EndProducer(directory, 1);
+                var consumer = new SimulationDirectoryConsumer(directory, new FailingProcessor(), 5, 5);
+                Assert.Throws<InvalidOperationException>(() => consumer.Run());
+                Assert.AreEqual("failed", State(directory)["state"]);
+                Assert.AreEqual(0, Convert.ToInt32(State(directory)["last_completed_sequence"]));
+            }
+            finally { DeleteDirectory(directory); }
+        }
+
+        private class FailingProcessor : ISimulatedScanProcessor
+        {
+            public void Process(SimulatedSpectrum spectrum)
+            {
+                throw new InvalidOperationException("test processing failure");
+            }
+        }
+
+        [Test, Category("Tier1")]
+        public void Processor_AcknowledgesAgcWithoutInventingMs2()
+        {
+            var engine = new FakeEngine();
+            engine.Commands.Enqueue(new ScanCommand { MsnLevel = 1, IsAgc = 1,
+                FaimsCv = -40, ScanDescription = "!!AS" });
+            engine.Commands.Enqueue(new ScanCommand { MsnLevel = 1, FaimsEnabled = 1,
+                FaimsCv = -40, ScanDescription = "!!BS" });
+            engine.Commands.Enqueue(new ScanCommand { MsnLevel = 1, FaimsEnabled = 1,
+                FaimsCv = -40, ScanDescription = "!!CS" });
+            using (var log = new StringWriter())
+            {
+                new SimulatedAcquisitionProcessor(engine, log).Process(LoadSample(ScanText(1)));
+                Assert.AreEqual(1, engine.AgcCount);
+                Assert.AreEqual(1, engine.ProcessCount);
+                Assert.AreEqual("!!BS", engine.LastDescription);
+                StringAssert.Contains("agc_empty_ack", log.ToString());
+            }
+        }
+
+        [Test, Category("Tier1")]
+        public void Processor_RejectsUnboundedCommandDrain()
+        {
+            var engine = new FakeEngine();
+            for (int i = 0; i < 4096; i++)
+                engine.Commands.Enqueue(new ScanCommand { MsnLevel = 2, ScanDescription = "!!A2" });
+            using (var log = new StringWriter())
+            {
+                Assert.Throws<IOException>(() =>
+                    new SimulatedAcquisitionProcessor(engine, log).Process(LoadSample(ScanText(1))));
+                Assert.AreEqual(0, engine.ProcessCount);
+                Assert.AreEqual(0, engine.Commands.Count);
+            }
+        }
+
         private static SimulatedSpectrum LoadSample(string input)
         {
             string file = Path.GetTempFileName();
@@ -332,6 +428,7 @@ namespace Flash.Tests
         {
             public readonly Queue<ScanCommand> Commands = new Queue<ScanCommand>();
             public int ProcessCount;
+            public int AgcCount;
             public string LastDescription;
 
             public int GetNextScanCommand(ref ScanCommand command)
@@ -346,7 +443,7 @@ namespace Flash.Tests
                 LastDescription = engineDescription;
                 return 0;
             }
-            public int AcknowledgeAgc(string desc, double rt, double cv) { return 0; }
+            public int AcknowledgeAgc(string desc, double rt, double cv) { AgcCount++; return 0; }
         }
     }
 }
