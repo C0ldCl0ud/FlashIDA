@@ -176,16 +176,10 @@ namespace Flash.IDA
             path = Path.Combine(directory, "consumer_status.json");
             if (File.Exists(path))
                 throw new IOException("Refusing to reuse a simulation directory with an existing status: " + path);
-            // Reserve the status path exclusively before publishing any updates.
-            using (var reservation = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                byte[] initial = Encoding.UTF8.GetBytes("{\"schema_version\":1,\"state\":\"initializing\"}\n");
-                reservation.Write(initial, 0, initial.Length);
-            }
-            Publish();
+            Publish(true);
         }
 
-        private void Publish()
+        private void Publish(bool initial = false)
         {
             lock (gate)
             {
@@ -201,7 +195,19 @@ namespace Flash.IDA
                     { "error", error },
                     { "updated_utc", DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture) }
                 };
-                SimulationProtocol.WriteAtomic(path, new JavaScriptSerializer().Serialize(doc) + "\n");
+                string content = new JavaScriptSerializer().Serialize(doc) + "\n";
+                if (initial)
+                {
+                    // A unique temporary file and non-overwriting rename claim ownership atomically.
+                    string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                    try
+                    {
+                        File.WriteAllText(temporary, content, new UTF8Encoding(false));
+                        File.Move(temporary, path);
+                    }
+                    finally { if (File.Exists(temporary)) File.Delete(temporary); }
+                }
+                else SimulationProtocol.WriteAtomic(path, content);
             }
         }
 
