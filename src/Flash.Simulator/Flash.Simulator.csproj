@@ -44,9 +44,9 @@
     <Compile Include="..\Flash\IDA\JsonKeyAttribute.cs"><Link>Shared\JsonKeyAttribute.cs</Link></Compile>
     <Compile Include="..\Flash\IDA\DeveloperAttribute.cs"><Link>Shared\DeveloperAttribute.cs</Link></Compile>
     <Compile Include="..\Flash\IDA\ScanCommand.cs"><Link>Shared\ScanCommand.cs</Link></Compile>
-    <Compile Include="..\Flash\IDA\SimulationProtocol.cs"><Link>Shared\SimulationProtocol.cs</Link></Compile>
-    <Compile Include="..\Flash\IDA\SimulatedAcquisition.cs"><Link>Shared\SimulatedAcquisition.cs</Link></Compile>
-    <Compile Include="..\Flash\IDA\SimulationNativeBridge.cs"><Link>Shared\SimulationNativeBridge.cs</Link></Compile>
+    <Compile Include="SimulationProtocol.cs" />
+    <Compile Include="SimulatedAcquisition.cs" />
+    <Compile Include="SimulationNativeBridge.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\Flash\etc\method.json">
