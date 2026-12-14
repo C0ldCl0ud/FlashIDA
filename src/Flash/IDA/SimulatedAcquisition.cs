@@ -173,7 +173,8 @@ namespace Flash.IDA
                     throw new IOException("Refusing to overwrite an earlier acquisition: " + commandsPath);
 
                 MethodParameters parameters = MethodParameters.Load(methodPath);
-                using (var writer = new StreamWriter(commandsPath, false, new UTF8Encoding(false)))
+                using (var stream = new FileStream(commandsPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+                using (var writer = new StreamWriter(stream, new UTF8Encoding(false)))
                 using (var engine = new NativeSimulationEngine(parameters))
                 {
                     var processor = new SimulatedAcquisitionProcessor(engine, writer);
