@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 
@@ -62,15 +63,33 @@ namespace Flash.IDA
             if (commands == null) throw new ArgumentNullException("commands");
             this.engine = engine;
             this.commands = commands;
-            commands.WriteLine("sequence\trt_seconds\ttracking_id\tms_level\tpriority\tdisposition\tprecursor_mz\tfaims_cv");
+            commands.WriteLine("sequence\trt_seconds\ttracking_id\tms_level\tpriority\tdisposition\tprecursor_mz\tfaims_cv\tmono_mass\tcharge\tfaims_enabled\tadditional_precursor_mzs\tadditional_charges");
             commands.Flush();
         }
 
         private void Log(SimulatedSpectrum scan, ScanCommand command, string disposition)
         {
-            string precursor = "";
-            if (command.NumStages > 0 && command.Stages != null && command.Stages.Length > 0)
-                precursor = command.Stages[0].PrecursorMz.ToString("R", culture);
+            string precursor = "", mass = "", charge = "";
+            var extraMzs = new List<string>();
+            var extraCharges = new List<string>();
+            // Stage 0 is the original precursor, including for MS3 commands.
+            if (command.MsnLevel > 1)
+            {
+                mass = PositiveNumber(command.MonoMass);
+                if (command.NumStages > 0 && command.Stages != null && command.Stages.Length > 0)
+                {
+                    precursor = PositiveNumber(command.Stages[0].PrecursorMz);
+                    charge = Charge(command.Stages[0].ChargeState);
+                    // The first nine slots belong to stage 0; never read stage-1 notches.
+                    int count = command.Notches == null ? 0 :
+                        Math.Max(0, Math.Min(9, Math.Min(command.Stage0NotchCount, command.Notches.Length)));
+                    for (int i = 0; i < count; i++)
+                    {
+                        extraMzs.Add(PositiveNumber(command.Notches[i].PrecursorMz));
+                        extraCharges.Add(Charge(command.Notches[i].ChargeState));
+                    }
+                }
+            }
             commands.WriteLine(String.Join("\t", new[]
             {
                 scan.Sequence.ToString(culture),
@@ -80,9 +99,24 @@ namespace Flash.IDA
                 command.Priority.ToString(culture),
                 disposition,
                 precursor,
-                command.FaimsCv.ToString("R", culture)
+                command.FaimsCv.ToString("R", culture),
+                mass,
+                charge,
+                command.FaimsEnabled.ToString(culture),
+                String.Join(",", extraMzs),
+                String.Join(",", extraCharges)
             }));
             commands.Flush();
+        }
+
+        private string PositiveNumber(double value)
+        {
+            return value > 0 && !Double.IsInfinity(value) ? value.ToString("R", culture) : "";
+        }
+
+        private string Charge(int value)
+        {
+            return value != 0 ? value.ToString(culture) : "";
         }
 
         private void DrainUntilSurvey(SimulatedSpectrum scan)
