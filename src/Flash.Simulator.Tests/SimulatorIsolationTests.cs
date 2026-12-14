@@ -29,6 +29,11 @@ namespace Flash.Tests
             Assert.AreEqual(80, Marshal.SizeOf(typeof(IsolationStage)));
             Assert.AreEqual(24, Marshal.SizeOf(typeof(Notch)));
             Assert.AreEqual(2048, Marshal.SizeOf(typeof(ScanCommand)));
+            Assert.AreEqual(1440, Marshal.OffsetOf(typeof(ScanCommand), "WindowSnr").ToInt32());
+            Assert.AreEqual(1448, Marshal.OffsetOf(typeof(ScanCommand), "FaimsEnabled").ToInt32());
+            Assert.AreEqual(1452, Marshal.OffsetOf(typeof(ScanCommand), "Stage0NotchCount").ToInt32());
+            Assert.AreEqual(1456, Marshal.OffsetOf(typeof(ScanCommand), "Stage1NotchCount").ToInt32());
+            Assert.AreEqual(1464, Marshal.OffsetOf(typeof(ScanCommand), "Notches").ToInt32());
         }
 
         [Test, Category("Tier1")]
@@ -37,6 +42,7 @@ namespace Flash.Tests
             Assert.IsTrue(SimulationAcquisitionCli.IsInvocation(new[] { "--simulate-directory" }));
             Assert.IsFalse(SimulationAcquisitionCli.IsInvocation(new[] { "--test" }));
             Assert.IsFalse(SimulationAcquisitionCli.IsInvocation(new string[0]));
+            Assert.AreEqual(2, SimulationAcquisitionCli.Run(new[] { "--simulate-directory" }));
         }
     }
 }
