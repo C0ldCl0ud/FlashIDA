@@ -44,9 +44,7 @@
     </ProjectReference>
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="..\Flash.Tests\SimulationProtocolTests.cs">
-      <Link>SimulationProtocolTests.cs</Link>
-    </Compile>
+    <Compile Include="SimulationProtocolTests.cs" />
     <Compile Include="SimulatorIsolationTests.cs" />
   </ItemGroup>
   <ItemGroup>
