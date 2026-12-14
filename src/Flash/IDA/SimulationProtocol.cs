@@ -135,10 +135,11 @@ namespace Flash.IDA
         {
             var doc = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(
                 File.ReadAllText(path, Utf8));
-            if (!doc.ContainsKey("schema_version") || Convert.ToInt32(doc["schema_version"]) != 1 ||
-                !doc.ContainsKey("scan_count"))
+            if (doc == null || !doc.ContainsKey("schema_version") || !(doc["schema_version"] is int) ||
+                (int)doc["schema_version"] != 1 || !doc.ContainsKey("scan_count") ||
+                !(doc["scan_count"] is int))
                 throw new FormatException("Invalid producer_complete.json");
-            int count = Convert.ToInt32(doc["scan_count"]);
+            int count = (int)doc["scan_count"];
             if (count < 0) throw new FormatException("Negative producer scan count");
             return count;
         }
@@ -175,6 +176,12 @@ namespace Flash.IDA
             path = Path.Combine(directory, "consumer_status.json");
             if (File.Exists(path))
                 throw new IOException("Refusing to reuse a simulation directory with an existing status: " + path);
+            // Reserve the status path exclusively before publishing any updates.
+            using (var reservation = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                byte[] initial = Encoding.UTF8.GetBytes("{\"schema_version\":1,\"state\":\"initializing\"}\n");
+                reservation.Write(initial, 0, initial.Length);
+            }
             Publish();
         }
 
