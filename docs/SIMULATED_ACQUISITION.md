@@ -19,6 +19,22 @@ nuget restore .\src\Flash.Simulator.sln
 msbuild .\src\Flash.Simulator.sln /t:Build /p:Configuration=Debug /p:Platform=x64 /m
 ```
 
+Alternatively, build without Visual Studio using the .NET 8 SDK, the .NET
+Framework 4.8 developer pack and the NuGet command-line executable. From the
+repository root in PowerShell:
+
+```powershell
+$tools = Join-Path $env:LOCALAPPDATA "NuGetTools"
+New-Item -ItemType Directory -Force $tools | Out-Null
+Invoke-WebRequest -Uri "https://dist.nuget.org/win-x86-commandline/latest/nuget.exe" -OutFile "$tools\nuget.exe"
+& "$tools\nuget.exe" restore .\src\Flash.Simulator.Tests\packages.config -PackagesDirectory .\src\packages -NonInteractive
+dotnet msbuild .\src\Flash.Simulator.sln /t:Build /p:Configuration=Debug /p:Platform=x64 /m
+```
+
+Restoring the packages.config directly avoids NuGet's automatic discovery of
+older .NET Framework MSBuild installations. The SDK supplies the modern
+MSBuild used for compilation.
+
 Run the standalone NUnit tests without any Thermo dependencies:
 
 ```powershell
@@ -27,14 +43,14 @@ Run the standalone NUnit tests without any Thermo dependencies:
 ```
 
 The compiled simulator copies the repository's native OpenMS DLLs and shared
-data into its output directory. Real acquisition still requires a compatible
+data into its output directory. Native replay requires a compatible
 native `OpenMS.dll` (the committed DLL may be older than the current bridge).
 
 Start the standalone executable with:
 
 ```powershell
 .\src\Flash.Simulator\bin\x64\Debug\Flash.Simulator.exe `
-  --simulate-directory "C:\flashida_sim\run_AA" "C:\flashida\method.json"
+  --simulate-directory "C:\flashida_sim\replay_example" "C:\flashida\method.json"
 ```
 
 The directory must be new: do not reuse one with `consumer_status.json` or
@@ -46,7 +62,7 @@ one CV or FAIMS off). This command **does not** connect to Thermo iAPI.
 
 Any producer implementing the protocol below can supply centroided MS1 spectra.
 For a minimal transport smoke test, use a fresh directory and a method configured
-with FAIMS disabled. In PowerShell, publish one synthetic survey and the completion
+with FAIMS disabled (or set the packet's FAIMS flag and CV to match a single-CV method). In PowerShell, publish one synthetic survey and the completion
 marker before starting the simulator (use the same directory in both commands):
 
 ```powershell
@@ -62,10 +78,12 @@ $done = Join-Path $run "producer_complete.json"
 [IO.File]::WriteAllText("$done.tmp", '{"schema_version":1,"scan_count":1}', $utf8)
 Move-Item "$done.tmp" $done
 .\src\Flash.Simulator\bin\x64\Debug\Flash.Simulator.exe --simulate-directory $run "C:\path\to\method.json"
+$LASTEXITCODE
 Get-Content (Join-Path $run "consumer_status.json")
+Get-Content (Join-Path $run "commands.tsv")
 ```
 
-This checks transport and native initialization, not proteoform detection.
+Expect exit code 0, state `complete`, both sequence counters equal to 1, no queued or processing scans, and a `survey_echo` command. Native engine counters may differ from transport counters. This checks transport and native initialization, not proteoform detection.
 For real replay, convert source data to centroided MS1 spectra and preserve
 scan order, retention times, original scan numbers and FAIMS metadata.
 A producer may run on Windows or another system sharing the directory.
