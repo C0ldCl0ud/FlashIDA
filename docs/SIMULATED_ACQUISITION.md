@@ -15,9 +15,6 @@ Install Visual Studio 2022, the .NET desktop development workload and the
 .NET Framework 4.8 targeting pack, then open Developer PowerShell:
 
 ```powershell
-cd C:\dev\FlashIDA
-git switch feature/simulated-acquisition
-git pull --ff-only
 nuget restore .\src\Flash.Simulator.sln
 msbuild .\src\Flash.Simulator.sln /t:Build /p:Configuration=Debug /p:Platform=x64 /m
 ```
@@ -45,18 +42,35 @@ The directory must be new: do not reuse one with `consumer_status.json` or
 The method must have matching FAIMS settings for the source (v1 supports
 one CV or FAIMS off). This command **does not** connect to Thermo iAPI.
 
-Then run the matching Python producer in WSL from the thesis environment. **For a cold RAW conversion cache, start the WSL producer first**; it prepares and caches spectra before waiting for the Windows consumer, so a long first conversion does not exhaust the consumer's input timeout. Start this Windows command after the WSL log says it is waiting for FLASHIda (within the default five-minute ready timeout):
+## Supply spectra from a producer
 
-```bash
-simulate_instrument --input /path/to/ecoli_AA.raw \
-  --output-dir /mnt/c/flashida_sim/run_AA \
-  --cache-dir .cache/data --cv -40
+Any producer implementing the protocol below can supply centroided MS1 spectra.
+For a minimal transport smoke test, use a fresh directory and a method configured
+with FAIMS disabled. In PowerShell, publish one synthetic survey and the completion
+marker before starting the simulator (use the same directory in both commands):
+
+```powershell
+$run = Join-Path $env:TEMP ("flashida-replay-" + [Guid]::NewGuid().ToString("N"))
+$scans = Join-Path $run "scans"
+New-Item -ItemType Directory -Path $scans -Force | Out-Null
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+$packet = Join-Path $scans "scan_00000001.scan"
+$header = @("#FLASHIDA_SIM_V1", 1, 30, 1, 0, 0, 1) -join "`t"
+[IO.File]::WriteAllText("$packet.tmp", "$header`n500.25`t1000`n500.75`t500`n", $utf8)
+Move-Item "$packet.tmp" $packet
+$done = Join-Path $run "producer_complete.json"
+[IO.File]::WriteAllText("$done.tmp", '{"schema_version":1,"scan_count":1}', $utf8)
+Move-Item "$done.tmp" $done
+.\src\Flash.Simulator\bin\x64\Debug\Flash.Simulator.exe --simulate-directory $run "C:\path\to\method.json"
+Get-Content (Join-Path $run "consumer_status.json")
 ```
 
-Use `--cv` only when your source contains multiple CV groups. The Python side
-does RAW conversion, CV splitting, centroiding, and caching before publishing
-the first scan; release of the first scan is immediate once the consumer is
-ready. Existing centroided mzML can use `--centroided-input`.
+This checks transport and native initialization, not proteoform detection.
+For real replay, convert source data to centroided MS1 spectra and preserve
+scan order, retention times, original scan numbers and FAIMS metadata.
+A producer may run on Windows or another system sharing the directory.
+Complete expensive input preparation before starting the consumer to avoid
+its input timeout. Use a matching native engine and method configuration.
 
 ## Wire protocol v1
 
@@ -98,8 +112,7 @@ FLASHIda atomically updates `consumer_status.json`:
 The producer may fast-forward only when **its own last published sequence**
 equals the consumer's last completed sequence and no work is queued or running.
 This protects against a stale `idle` snapshot between publishing a file and
-the consumer accepting it. Otherwise, experimental time advances at wall-clock
-rate, preserving the original RT gaps. No fixed speed multiplier exists.
+the consumer accepting it. A producer implementing adaptive pacing can otherwise advance at wall-clock rate, preserving the original RT gaps. Pacing is a producer responsibility.
 
 The consumer accepts scans in strict sequence order, never drops a queued
 scan, and only advances the completion counter after native processing and
@@ -107,8 +120,7 @@ command draining return. No progress after the configured input timeout
 (15 minutes by default) fails the run rather than reporting success.
 
 The consumer's `commands.tsv` records `survey_echo`, `agc_empty_ack`,
-and `unfulfilled` scan commands. The producer's `replay_log.tsv` records
-source and virtual acquisition timing. A completed run requires all scans
+and `unfulfilled` scan commands. A completed run requires all scans
 to be acknowledged and an explicit producer completion marker.
 
 ## Deliberate version-1 limitations
@@ -128,7 +140,4 @@ to be acknowledged and an explicit producer completion marker.
   installed FLASHIda engine. No proprietary Thermo dependency should be
   added to commits or to the simulation packet format.
 
-Before an upstream PR, build and run `SimulationProtocolTests` and the
-existing regression suite on Windows with the matching DLL, and compare
-command logs against the existing offline harness. The upcoming MS2
-response-provider and virtual C++ scheduling clock are separate changes.
+The standalone NUnit suite validates the managed transport and command handling with a fake engine. Native replay additionally requires a compatible OpenMS build; a passing managed suite alone does not establish native compatibility.
