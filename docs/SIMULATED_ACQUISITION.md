@@ -141,6 +141,37 @@ The consumer's `commands.tsv` records `survey_echo`, `agc_empty_ack`,
 and `unfulfilled` scan commands. A completed run requires all scans
 to be acknowledged and an explicit producer completion marker.
 
+## Command diagnostics
+
+The command log has one row per command, not one row per isolation window.
+The original eight columns retain their order; five diagnostic columns follow.
+
+| Column | Meaning |
+|---|---|
+| sequence | Input survey sequence associated with logging |
+| rt_seconds | Input survey retention time in seconds, not necessarily the original decision survey |
+| tracking_id | Native command description |
+| ms_level | Requested scan level |
+| priority | Native command priority |
+| disposition | survey_echo, agc_empty_ack or unfulfilled |
+| precursor_mz | Stage-0 anchor isolation center (m/z) |
+| faims_cv | Native command compensation voltage (V) |
+| mono_mass | Native stage-0 monoisotopic mass (Da) |
+| charge | Stage-0 anchor charge |
+| faims_enabled | Native FAIMS flag (0 or 1) |
+| additional_precursor_mzs | Comma-separated stage-0 extra isolation centers |
+| additional_charges | Corresponding comma-separated extra charges |
+
+The mass is supplied by the native engine, not calculated from the isolation
+center. For MS3, these fields still describe stage 0, not the fragment precursor.
+Stage-1 notches are not exported. The two additional-window lists preserve
+native order and positional alignment, including empty entries for unavailable
+values. At most nine extra windows are exported, bounded by the native array
+length. Missing/nonpositive/nonfinite mass or m/z and zero charge are blank.
+MS1 commands have blank precursor diagnostics. Numeric formatting is invariant
+culture. Readers should select columns by header name; the scan packet and
+status protocol remain version 1. No acquisition decision is changed by logging.
+
 ## Deliberate version-1 limitations
 
 * **Only MS1 survey packets are processed.** Recorded MS2 spectra are
