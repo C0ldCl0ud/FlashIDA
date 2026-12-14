@@ -388,6 +388,53 @@ namespace Flash.Tests
             }
         }
 
+        [TestCase("{\"schema_version\":true,\"scan_count\":1}")]
+        [TestCase("{\"schema_version\":\"1\",\"scan_count\":1}")]
+        [TestCase("{\"schema_version\":1,\"scan_count\":true}")]
+        [TestCase("{\"schema_version\":1,\"scan_count\":\"1\"}")]
+        [TestCase("{\"schema_version\":1,\"scan_count\":1.5}")]
+        [TestCase("{\"schema_version\":1,\"scan_count\":null}")]
+        [TestCase("{\"schema_version\":1,\"scan_count\":-1}")]
+        [TestCase("null")]
+        public void Codec_RejectsInvalidCompletionMarker(string json)
+        {
+            string file = Path.GetTempFileName();
+            try
+            {
+                File.WriteAllText(file, json);
+                Assert.Throws<FormatException>(() => SimulationProtocol.ReadProducerCount(file));
+            }
+            finally { File.Delete(file); }
+        }
+
+        [Test, Category("Tier1")]
+        public void Consumer_StatusCannotBeClaimedTwice()
+        {
+            string directory = NewDirectory();
+            try
+            {
+                int owners = 0;
+                int rejected = 0;
+                Parallel.Invoke(
+                    () => ClaimStatus(directory, ref owners, ref rejected),
+                    () => ClaimStatus(directory, ref owners, ref rejected));
+                Assert.AreEqual(1, owners);
+                Assert.AreEqual(1, rejected);
+                Assert.AreEqual("ready", State(directory)["state"]);
+            }
+            finally { DeleteDirectory(directory); }
+        }
+
+        private static void ClaimStatus(string directory, ref int owners, ref int rejected)
+        {
+            try
+            {
+                new SimulationStatus(directory);
+                Interlocked.Increment(ref owners);
+            }
+            catch (IOException) { Interlocked.Increment(ref rejected); }
+        }
+
         private static SimulatedSpectrum LoadSample(string input)
         {
             string file = Path.GetTempFileName();
