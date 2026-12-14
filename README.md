@@ -53,7 +53,7 @@ Jeong, K., Babović, M., Gorshkov, V. et al. FLASHIda enables intelligent data a
 ## Experimental simulated acquisition
 
 A versioned, directory-based MS1 replay mode is available without a mass
-spectrometer: `Flash.exe --simulate-directory DIRECTORY METHOD.json`.
-It supports an acknowledged adaptive acquisition clock with the WSL producer.
+spectrometer: `Flash.Simulator.exe --simulate-directory DIRECTORY METHOD.json`.
+It exposes processing acknowledgements and backlog status to any compatible spectrum producer. The standalone executable does not require Thermo iAPI.
 See [docs/SIMULATED_ACQUISITION.md](docs/SIMULATED_ACQUISITION.md).
 MS2 requests are reported as unfulfilled; no MS2 spectra are fabricated.
