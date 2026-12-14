@@ -435,6 +435,93 @@ namespace Flash.Tests
             catch (IOException) { Interlocked.Increment(ref rejected); }
         }
 
+        [TestCase("single")]
+        [TestCase("missing")]
+        [TestCase("multiplex")]
+        [TestCase("ms3")]
+        [TestCase("german")]
+        [TestCase("disabled")]
+        [TestCase("bounded")]
+        public void Processor_ExportsStageZeroDiagnostics(string scenario)
+        {
+            var saved = Thread.CurrentThread.CurrentCulture;
+            try
+            {
+                if (scenario == "german")
+                    Thread.CurrentThread.CurrentCulture = new CultureInfo("de-DE");
+                int enabled = scenario == "disabled" ? 0 : 1;
+                double cv = enabled == 0 ? 0 : -40;
+                var survey = new ScanCommand { MsnLevel = 1, Priority = 3,
+                    FaimsEnabled = enabled, FaimsCv = cv, ScanDescription = "!!AS" };
+                var command = new ScanCommand { MsnLevel = 2, Priority = 1,
+                    FaimsEnabled = enabled, FaimsCv = cv, ScanDescription = "!!B2",
+                    MonoMass = 12000.25, NumStages = 1,
+                    Stages = new[] { new IsolationStage { PrecursorMz = 1001.5, ChargeState = 12 } } };
+                string mass = "12000.25", charge = "12", mz = "1001.5", extraMzs = "", extraCharges = "";
+                if (scenario == "missing")
+                {
+                    command.MonoMass = Double.PositiveInfinity;
+                    command.Stages[0] = new IsolationStage { PrecursorMz = Double.NaN };
+                    mass = charge = mz = "";
+                }
+                if (scenario == "multiplex" || scenario == "ms3" || scenario == "bounded")
+                {
+                    command.Notches = new Notch[18];
+                    command.Notches[0] = new Notch { PrecursorMz = 1091.5, ChargeState = 11 };
+                    command.Notches[1] = new Notch { PrecursorMz = 1201.5, ChargeState = 10 };
+                    command.Notches[9] = new Notch { PrecursorMz = 333, ChargeState = 3 };
+                    command.Stage0NotchCount = 2;
+                    command.Stage1NotchCount = 1;
+                    extraMzs = "1091.5,1201.5";
+                    extraCharges = "11,10";
+                    if (scenario == "ms3")
+                    {
+                        command.MsnLevel = 3;
+                        command.NumStages = 2;
+                        command.MonoMassS1 = 999;
+                        command.Stages = new[] { command.Stages[0],
+                            new IsolationStage { PrecursorMz = 333, ChargeState = 3 } };
+                    }
+                    if (scenario == "bounded")
+                    {
+                        command.Stage0NotchCount = 100;
+                        extraMzs += new string(',', 7);
+                        extraCharges += new string(',', 7);
+                    }
+                }
+                var engine = new FakeEngine();
+                engine.Commands.Enqueue(survey);
+                engine.Commands.Enqueue(command);
+                engine.Commands.Enqueue(survey);
+                string input = ScanText(1);
+                if (enabled == 0) input = input.Replace("\t1\t-40\t", "\t0\t0\t");
+                using (var log = new StringWriter())
+                {
+                    new SimulatedAcquisitionProcessor(engine, log).Process(LoadSample(input));
+                    var lines = log.ToString().Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
+                    Assert.AreEqual(3, lines.Length);
+                    CollectionAssert.AreEqual(new[] { "sequence", "rt_seconds", "tracking_id",
+                        "ms_level", "priority", "disposition", "precursor_mz", "faims_cv",
+                        "mono_mass", "charge", "faims_enabled", "additional_precursor_mzs",
+                        "additional_charges" }, lines[0].Split('\t'));
+                    var surveyFields = lines[1].Split('\t');
+                    Assert.AreEqual(13, surveyFields.Length);
+                    CollectionAssert.AreEqual(new[] { "", "", enabled.ToString(CultureInfo.InvariantCulture), "", "" },
+                        new[] { surveyFields[8], surveyFields[9], surveyFields[10], surveyFields[11], surveyFields[12] });
+                    Assert.AreEqual("", surveyFields[6]);
+                    var fields = lines[2].Split('\t');
+                    Assert.AreEqual(13, fields.Length);
+                    Assert.AreEqual("!!B2", fields[2]);
+                    Assert.AreEqual("unfulfilled", fields[5]);
+                    Assert.AreEqual(mz, fields[6]);
+                    CollectionAssert.AreEqual(new[] { mass, charge, enabled.ToString(CultureInfo.InvariantCulture), extraMzs, extraCharges },
+                        new[] { fields[8], fields[9], fields[10], fields[11], fields[12] });
+                    Assert.AreEqual(1, engine.ProcessCount);
+                }
+            }
+            finally { Thread.CurrentThread.CurrentCulture = saved; }
+        }
+
         private static SimulatedSpectrum LoadSample(string input)
         {
             string file = Path.GetTempFileName();
