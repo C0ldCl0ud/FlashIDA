@@ -204,7 +204,7 @@ namespace Flash.IDA
             {
                 if (sequence != received + 1) throw new InvalidOperationException("Nonsequential scan acceptance");
                 received++;
-                state = "running";
+                if (state != "failed") state = "running";
                 Publish();
             }
         }
@@ -351,8 +351,18 @@ namespace Flash.IDA
                 }
                 catch (Exception ex)
                 {
-                    status.Failed(ex);
-                    queue.CompleteAdding();
+                    // Publish failure promptly, but do not release the queue or native
+                    // processor until the worker has stopped using them.
+                    try
+                    {
+                        status.Failed(ex);
+                    }
+                    finally
+                    {
+                        queue.CompleteAdding();
+                        try { worker.GetAwaiter().GetResult(); }
+                        catch (Exception) { /* Preserve the original ingestion failure. */ }
+                    }
                     throw;
                 }
             }
