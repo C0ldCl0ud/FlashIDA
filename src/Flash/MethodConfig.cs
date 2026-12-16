@@ -228,7 +228,7 @@ namespace Flash
         public double? MaxModMass { get; set; }
 
         [JsonKey("var_mod")]
-        [Description("Variable modifications by Unimod/PSI-MOD name with site (var_mod). Unset: FLASHTnT's default, Acetyl (Protein N-term).")]
+        [Description("Variable modifications by Unimod/PSI-MOD name with site (var_mod). Unset: FLASHTnT's default, Acetyl (Protein N-term) and Gln->pyro-Glu (Protein N-term Q).")]
         public List<string> VarMod { get; set; }
 
         [JsonKey("max_var_mod_count")]

@@ -484,9 +484,10 @@
               "items": {
                 "type": "string"
               },
-              "description": "Variable modifications the search tries, each by Unimod or PSI-MOD name with its site (`Oxidation (M)`, `Acetyl (N-term)`, `Phospho (S)`) or by Unimod accession with its site (`35 (M)`). They are counted apart from the unknown modifications (`max_var_mod_count`), and both can occur on one proteoform. `[]` tries none. Unset: FLASHTnT's default, `Acetyl (Protein N-term)`: the acetylation of the protein's first residue, or of its second after the initiator Met, which is always also tried removed.",
+              "description": "Variable modifications the search tries, each by Unimod or PSI-MOD name with its site (`Oxidation (M)`, `Acetyl (N-term)`, `Phospho (S)`) or by Unimod accession with its site (`35 (M)`). They are counted apart from the unknown modifications (`max_var_mod_count`), and both can occur on one proteoform. `[]` tries none. Unset: FLASHTnT's default, `Acetyl (Protein N-term)` and `Gln->pyro-Glu (Protein N-term Q)`: the acetylation of the protein's first residue, or of its second after the initiator Met, which is always also tried removed, and the pyroglutamate of a protein N-terminal Gln.",
               "default": [
-                "Acetyl (Protein N-term)"
+                "Acetyl (Protein N-term)",
+                "Gln->pyro-Glu (Protein N-term Q)"
               ],
               "x-adr": [
                 "0061"

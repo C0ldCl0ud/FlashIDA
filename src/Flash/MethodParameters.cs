@@ -753,7 +753,7 @@ namespace Flash
             c.Identification.FlashTnT.FixedMod = new List<string> { "iodoTMT6plex (C)" }; // []
             c.Identification.FlashTnT.MaxBlindModCount = 2;          // 1
             c.Identification.FlashTnT.MaxModMass = 733;              // 500
-            c.Identification.FlashTnT.VarMod = new List<string> { "Oxidation (M)" };  // Acetyl (Protein N-term)
+            c.Identification.FlashTnT.VarMod = new List<string> { "Oxidation (M)" };  // Acetyl (Protein N-term), Gln->pyro-Glu (Protein N-term Q)
             c.Identification.FlashTnT.MaxVarModCount = 2;            // 3
             c.Identification.FlashTnT.MaxProteinHits = 37;           // 50
             c.Identification.FlashTnT.GappedTags = "off";            // fallback
