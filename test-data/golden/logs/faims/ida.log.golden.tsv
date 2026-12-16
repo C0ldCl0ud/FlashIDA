@@ -19,14 +19,14 @@ AllMass=4173.1246
 MS1 Scan# <SCAN> RT 0.0711 (Access ID <ID>) - 0 targets
 AllMass=
 MS1 Scan# <SCAN> RT 0.0789 (Access ID <ID>) - 1 targets
-Mass=2063.6058	Z=4	Score=0.47616	Window=[516.5089-517.5592]	PrecursorIntensity=5459.27002	PrecursorMassIntensity=5459.27002	Features=[0.860556,1.430695,0.860556,1.188689,1.000000,0.236330]	ChargeRange=[4-4]	HCD=0	ID=<ID>
+Mass=2063.6058	Z=4	Score=0.47478	Window=[516.5089-517.5592]	PrecursorIntensity=5459.27002	PrecursorMassIntensity=5459.27002	Features=[0.860299,1.428671,0.860299,1.187052,1.000000,0.236330]	ChargeRange=[4-4]	HCD=0	ID=<ID>
 AllMass=2063.6058 2091.5045
 MS1 Scan# <SCAN> RT 0.0866 (Access ID <ID>) - 0 targets
 AllMass=
 MS1 Scan# <SCAN> RT 0.0944 (Access ID <ID>) - 0 targets
 AllMass=
 MS1 Scan# <SCAN> RT 0.1022 (Access ID <ID>) - 1 targets
-Mass=2277.2541	Z=4	Score=0.73846	Window=[569.9235-571.2209]	PrecursorIntensity=5213.45020	PrecursorMassIntensity=5213.45020	Features=[0.937610,1.304348,0.937610,1.304348,1.000000,2.995525]	ChargeRange=[4-4]	HCD=0	ID=<ID>
+Mass=2277.2541	Z=4	Score=0.73643	Window=[569.9235-571.2209]	PrecursorIntensity=5213.45020	PrecursorMassIntensity=5213.45020	Features=[0.937123,1.301208,0.937123,1.301208,1.000000,2.995525]	ChargeRange=[4-4]	HCD=0	ID=<ID>
 AllMass=2277.2541 4853.3936
 MS1 Scan# <SCAN> RT 0.1100 (Access ID <ID>) - 0 targets
 AllMass=
@@ -77,7 +77,7 @@ AllMass=2246.4683
 MS1 Scan# <SCAN> RT 0.2810 (Access ID <ID>) - 0 targets
 AllMass=2247.2658
 MS1 Scan# <SCAN> RT 0.2888 (Access ID <ID>) - 1 targets
-Mass=5315.1289	Z=9	Score=0.33862	Window=[591.3966-592.4250]	PrecursorIntensity=5876.70020	PrecursorMassIntensity=5876.70020	Features=[0.858807,2.456968,0.858807,2.456968,1.000000,3.677340]	ChargeRange=[9-9]	HCD=0	ID=<ID>
+Mass=5315.1289	Z=9	Score=0.33795	Window=[591.3966-592.4250]	PrecursorIntensity=5876.70020	PrecursorMassIntensity=5876.70020	Features=[0.858668,2.455084,0.858668,2.455084,1.000000,3.677340]	ChargeRange=[9-9]	HCD=0	ID=<ID>
 AllMass=5315.1289
 MS1 Scan# <SCAN> RT 0.2966 (Access ID <ID>) - 0 targets
 AllMass=
@@ -99,10 +99,10 @@ AllMass=3763.6611
 MS1 Scan# <SCAN> RT 0.3588 (Access ID <ID>) - 0 targets
 AllMass=
 MS1 Scan# <SCAN> RT 0.3666 (Access ID <ID>) - 1 targets
-Mass=4297.1774	Z=7	Score=0.39399	Window=[614.7785-615.7199]	PrecursorIntensity=3821.83008	PrecursorMassIntensity=5851.61035	Features=[0.570790,2.872703,0.881239,4.428260,1.000000,3.005216]	ChargeRange=[6-7]	HCD=0	ID=<ID>
+Mass=4297.1774	Z=7	Score=0.39330	Window=[614.7785-615.7199]	PrecursorIntensity=3821.83008	PrecursorMassIntensity=5851.61035	Features=[0.570703,2.870536,0.881105,4.425037,1.000000,3.005216]	ChargeRange=[6-7]	HCD=0	ID=<ID>
 AllMass=4297.1774
 MS1 Scan# <SCAN> RT 0.3743 (Access ID <ID>) - 0 targets
 AllMass=
 MS1 Scan# <SCAN> RT 0.3821 (Access ID <ID>) - 1 targets
-Mass=2135.7138	Z=4	Score=0.35651	Window=[534.5341-535.5877]	PrecursorIntensity=3519.71997	PrecursorMassIntensity=3519.71997	Features=[0.872528,12.504505,0.872528,0.251804,1.000000,2.794748]	ChargeRange=[4-4]	HCD=0	ID=<ID>
+Mass=2135.7138	Z=4	Score=0.35513	Window=[534.5341-535.5877]	PrecursorIntensity=3519.71997	PrecursorMassIntensity=3519.71997	Features=[0.872233,12.460786,0.872233,0.251454,1.000000,2.794748]	ChargeRange=[4-4]	HCD=0	ID=<ID>
 AllMass=2135.7138
