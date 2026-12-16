@@ -1880,7 +1880,8 @@ namespace Flash.Tests
         /// End-to-end anchor for the MS3 leaf flip/mislocalization regression (Change L). Reads the RAW
         /// identification.tsv the ms3_cytc drive produced and asserts the anchored per-event leaf `proteoform`
         /// EQUALS the externally-grounded ground truth in test-data/reference/ms3_leaf_expected.tsv (the
-        /// owner-validated proforma for (12278.2506, b43) since ADR-0075; (12321.2828, b49) before it, 12351.3933's b80/b70 before FDmerge). This is
+        /// owner-validated proforma for (12567.3088, b50) since the OpenMS 3.6 FDmerge merge; (12278.2506, b43) since ADR-0075;
+        /// (12321.2828, b49) before it, 12351.3933's b80/b70 before FDmerge). This is
         /// deliberately NOT a byte-golden re-capture: a golden compares the engine to its own last output (self-referential) and a future
         /// blanket recapture could silently re-bless a regression; this compares the real pipeline to a fixed
         /// external oracle, so the flip bug (-89 dragged off M1, ambiguity mislocalized) cannot come back
@@ -1923,6 +1924,11 @@ namespace Flash.Tests
             // The b48 MS3 had 5 true ions among 13 loose-pass errors at the fixture's ~-187 ppm offset; with any one
             // of them left out, the median of the rest falls into the noise, so it now matches nothing. b43 has 16
             // ions, keeps every one, and its leaf guards the same N-terminal acetyl and (CAQCHTV) bracket.
+            //
+            // Since the OpenMS 3.6 FDmerge merge (run 49888700439) 12278.2506 gets no MS3: its ambiguous bracket has no observed
+            // fragment that contains it ([MS3-PLAN] reason=no_containing_fragment). The anchor is (12567.3088, b50, 6036.93 Da),
+            // 20 ions, G[+42.0106]DVEKGKKIFVQK(CAQCHT)[+615.1691]..., validated by the owner 2026-12-16: the same N-terminal
+            // acetyl and the heme bracket over CAQCH, and the same leaf before the merge.
             int ionCol = Array.IndexOf(idHeader, "ms2_precursor_ion");
             int fragCol = Array.IndexOf(idHeader, "ms2_precursor_mass");
             int massCol = Array.IndexOf(idHeader, "ms1_precursor_mass");
