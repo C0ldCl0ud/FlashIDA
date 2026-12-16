@@ -26,6 +26,10 @@ today's loader refuses (an MS3 mode with no sequence) is refused here too.
 
 The `identification` block takes the place of `characterization` in the file; the rest of the file
 keeps its own text. Every rewrite is checked: the result must parse to exactly migrate(original).
+
+It also deletes identification.flashtnt.allow_gap and max_aa_in_gap, which were retired with FDmerge's FLASHTnT
+(the OpenMS 3.6 merge, 2026-12-16): FLASHTnT no longer has mass gaps in sequence tags. A file already in the
+`identification` layout only loses those two keys.
 """
 import argparse
 import glob
@@ -44,6 +48,8 @@ FLASHTNT_DEFAULTS = {"min_length": 3, "max_length": 8, "allow_gap": False, "max_
 MS3_DEFAULTS = {"max_targets": 3, "min_fragment_charge": 0, "min_target_mass": 0, "fragment_charges": "single",
                 "exploration": None}
 MS2_KEYS = ("protein_sequence", "method", "refine", "mode")
+# Retired with FDmerge's FLASHTnT (OpenMS 3.6 merge): FLASHTnT dropped tag:allow_gap and tag:max_aa_in_gap.
+RETIRED_FLASHTNT = ("allow_gap", "max_aa_in_gap")
 
 
 class Refused(Exception):
@@ -106,6 +112,22 @@ def migrate_obj(d):
     return out, kind, dropped
 
 
+def strip_retired_flashtnt(text):
+    """Returns (new_text, removed): identification.flashtnt without the RETIRED_FLASHTNT keys, the rest of the text as it was."""
+    removed = []
+    while True:
+        root = rtt._Scanner(text).value()
+        ident = [m for m in root[1] if m[0] == "identification" and m[3][0] == "obj"]
+        ft = [m for m in ident[0][3][1] if m[0] == "flashtnt" and m[3][0] == "obj"] if ident else []
+        members = ft[0][3][1] if ft else []
+        idx = next((i for i, m in enumerate(members) if m[0] in RETIRED_FLASHTNT), None)
+        if idx is None:
+            return text, removed
+        removed.append("identification.flashtnt." + members[idx][0])
+        a, b = rtt._removal_span(text, members, idx)
+        text = text[:a] + text[b:]
+
+
 def _render(obj, member_text, indent):
     """Render `obj` in the style of the member it replaces: one line if that member was one line."""
     if "\n" not in member_text:
@@ -119,7 +141,13 @@ def migrate_text(text):
     text, stripped = rtt.strip(text)
     new_obj, kind, dropped = migrate_obj(json.loads(text))
     if kind is None:
-        return text, None, [], stripped
+        new, retired = strip_retired_flashtnt(text)
+        expected = json.loads(text)
+        for k in RETIRED_FLASHTNT:
+            ((expected.get("identification") or {}).get("flashtnt") or {}).pop(k, None)
+        if json.loads(new) != expected:
+            raise Refused("removing the retired flashtnt keys would change more than them; edit it by hand")
+        return new, None, [], stripped + [(k, None) for k in retired]
     nl = "\r\n" if "\r\n" in text else "\n"
     new = text
     # flashtnt first if it sits after characterization, so offsets stay valid: do the later member first.
@@ -141,7 +169,12 @@ def migrate_text(text):
             new = new[:a] + new[b:]
     if json.loads(new) != new_obj:
         raise Refused("the rewrite would change more than the moved keys; edit it by hand")
-    return new, kind, dropped, stripped
+    new, retired = strip_retired_flashtnt(new)
+    for k in RETIRED_FLASHTNT:
+        ((new_obj.get("identification") or {}).get("flashtnt") or {}).pop(k, None)
+    if json.loads(new) != new_obj:
+        raise Refused("removing the retired flashtnt keys would change more than them; edit it by hand")
+    return new, kind, dropped, stripped + [(k, None) for k in retired]
 
 
 def main():
@@ -176,7 +209,7 @@ def main():
             continue
         verb = "migrated" if a.write else "would migrate"
         what = {"none": "no identification (no sequence)", "identify": "identification, no MS3",
-                "characterize": "identification + characterization", None: "tag-targeting keys only"}[kind]
+                "characterize": "identification + characterization", None: "retired keys only"}[kind]
         if kind:
             counts[kind] += 1
         extra = f"; stripped {', '.join(k for k, _ in stripped)}" if stripped else ""

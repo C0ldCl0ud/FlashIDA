@@ -215,14 +215,6 @@ namespace Flash
         [Description("Maximum sequence tag length (tag:max_length). Unset: FLASHTnT's default, 8.")]
         public int? MaxLength { get; set; }
 
-        [JsonKey("allow_gap")]
-        [Description("Allow mass gaps in sequence tags (tag:allow_gap). Unset: FLASHTnT's default, false.")]
-        public bool? AllowGap { get; set; }
-
-        [JsonKey("max_aa_in_gap")]
-        [Description("Maximum amino acids in a tag mass gap (tag:max_aa_in_gap). Unset: FLASHTnT's default, 2.")]
-        public int? MaxAaInGap { get; set; }
-
         [JsonKey("fixed_mod")]
         [Description("Fixed modifications (ADR-0067), by name or Unimod accession with the residue, e.g. 'Carbamidomethyl (C)', 'iodoTMT6plex (C)': every occurrence of the residue carries the mass, for the whole search. Residue-anywhere only, one per residue. C++ refuses an unknown name and, under quantification.scan ms3/both, any on C.")]
         public List<string> FixedMod { get; set; }
@@ -1048,8 +1040,6 @@ namespace Flash
     {
         public int? min_length { get; set; }
         public int? max_length { get; set; }
-        public bool? allow_gap { get; set; }
-        public int? max_aa_in_gap { get; set; }
         public string[] fixed_mod { get; set; }
         public int? max_blind_mod_count { get; set; }
         public double? max_mod_mass { get; set; }

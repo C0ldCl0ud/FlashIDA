@@ -255,6 +255,10 @@ namespace Flash
                 { "identification.characterization.protein_sequence", "identification.characterization.protein_sequence moved to identification.reference.sequence (ADR-0061)." },
                 { "identification.characterization.method", "identification.characterization.method moved to identification.method (ADR-0061)." },
                 { "identification.characterization.refine", "identification.characterization.refine moved to identification.refine (ADR-0061)." },
+                // Retired with FDmerge's FLASHTnT (the OpenMS 3.6 merge, 2026-12-16), which dropped tag:allow_gap and
+                // tag:max_aa_in_gap: its gapped tags (identification.flashtnt.gapped_tags) search gaps of any length.
+                { "identification.flashtnt.allow_gap", "identification.flashtnt.allow_gap is retired: FLASHTnT no longer has mass gaps in sequence tags (its gapped tags, identification.flashtnt.gapped_tags, search gaps of any length). Delete the key; " + MigrateIdentification },
+                { "identification.flashtnt.max_aa_in_gap", "identification.flashtnt.max_aa_in_gap is retired with allow_gap: FLASHTnT no longer has mass gaps in sequence tags. Delete the key; " + MigrateIdentification },
             };
 
         private const string MigrateIdentification =

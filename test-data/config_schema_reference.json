@@ -74,8 +74,6 @@
     "flashtnt": {
       "min_length": 4,
       "max_length": 9,
-      "allow_gap": true,
-      "max_aa_in_gap": 3,
       "fixed_mod": [
         "iodoTMT6plex (C)"
       ],

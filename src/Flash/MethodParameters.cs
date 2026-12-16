@@ -351,8 +351,6 @@ namespace Flash
                 {
                     min_length = ft.MinLength,
                     max_length = ft.MaxLength,
-                    allow_gap = ft.AllowGap,
-                    max_aa_in_gap = ft.MaxAaInGap,
                     fixed_mod = ft.FixedMod == null ? null : ft.FixedMod.ToArray(),
                     max_blind_mod_count = ft.MaxBlindModCount,
                     max_mod_mass = ft.MaxModMass,
@@ -752,8 +750,6 @@ namespace Flash
             // two are exclusive, and the C++ parity test reads the sequence.
             c.Identification.FlashTnT.MinLength = 4;                 // 3
             c.Identification.FlashTnT.MaxLength = 9;                 // 8
-            c.Identification.FlashTnT.AllowGap = true;               // false
-            c.Identification.FlashTnT.MaxAaInGap = 3;                // 2
             c.Identification.FlashTnT.FixedMod = new List<string> { "iodoTMT6plex (C)" }; // []
             c.Identification.FlashTnT.MaxBlindModCount = 2;          // 1
             c.Identification.FlashTnT.MaxModMass = 733;              // 500

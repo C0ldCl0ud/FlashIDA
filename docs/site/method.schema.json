@@ -436,7 +436,7 @@
           "properties": {
             "min_length": {
               "type": "integer",
-              "description": "Shortest sequence tag the search reports, in residues, a mass gap counting as one. FLASHTnT's range is 3 to 9. Unset: FLASHTnT's default.",
+              "description": "Shortest sequence tag the search reports, in residues. FLASHTnT's range is 3 to 9. Unset: FLASHTnT's default.",
               "default": 3,
               "x-adr": [
                 "0061"
@@ -444,24 +444,8 @@
             },
             "max_length": {
               "type": "integer",
-              "description": "Longest sequence tag the search reports, in residues, a mass gap counting as one. FLASHTnT's range is 3 to 30. Unset: FLASHTnT's default.",
+              "description": "Longest sequence tag the search reports, in residues. FLASHTnT's range is 3 to 30. Unset: FLASHTnT's default.",
               "default": 8,
-              "x-adr": [
-                "0061"
-              ]
-            },
-            "allow_gap": {
-              "type": "boolean",
-              "description": "`true`: a tag may contain one mass gap standing for several consecutive residues. `false`: every tag position is a single residue. Unset: FLASHTnT's default.",
-              "default": false,
-              "x-adr": [
-                "0061"
-              ]
-            },
-            "max_aa_in_gap": {
-              "type": "integer",
-              "description": "Most residues one mass gap may stand for. Read only under `allow_gap: true`. FLASHTnT's range is 2 to 3. Unset: FLASHTnT's default.",
-              "default": 2,
               "x-adr": [
                 "0061"
               ]

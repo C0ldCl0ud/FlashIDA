@@ -61,8 +61,6 @@ namespace Flash.Tests
             var ft = mp.Config.Identification.FlashTnT;
             Assert.AreEqual(3, ft.MinLength);
             Assert.AreEqual(8, ft.MaxLength);
-            Assert.AreEqual(2, ft.MaxAaInGap);
-            Assert.IsFalse(ft.AllowGap);
             Assert.AreEqual(2, ft.MaxBlindModCount, "authored, against FLASHTnT's default of 1");
             // Load-bearing: 700 authored, NOT FLASHTnT's default of 500 (cytochrome c's heme is +616 Da).
             Assert.AreEqual(700.0, ft.MaxModMass, 0.001);
@@ -79,7 +77,6 @@ namespace Flash.Tests
                     ""reference"": { ""sequence"": ""PEPTIDE"" },
                     ""flashtnt"": {
                         ""min_length"": 5, ""max_length"": 12,
-                        ""allow_gap"": true, ""max_aa_in_gap"": 3,
                         ""fixed_mod"": [""Carbamidomethyl (C)""], ""max_blind_mod_count"": 4, ""max_mod_mass"": 650
                     }
                 }
@@ -88,8 +85,6 @@ namespace Flash.Tests
             var ft = config.Identification.FlashTnT;
             Assert.AreEqual(5, ft.MinLength);
             Assert.AreEqual(12, ft.MaxLength);
-            Assert.IsTrue(ft.AllowGap);
-            Assert.AreEqual(3, ft.MaxAaInGap);
             Assert.AreEqual(1, ft.FixedMod.Count);
             Assert.AreEqual("Carbamidomethyl (C)", ft.FixedMod[0]);
             Assert.AreEqual(4, ft.MaxBlindModCount);
@@ -749,8 +744,6 @@ namespace Flash.Tests
         {
             ("min_length", f => f.MinLength, 4),
             ("max_length", f => f.MaxLength, 9),
-            ("allow_gap", f => f.AllowGap, true),
-            ("max_aa_in_gap", f => f.MaxAaInGap, 3),
             ("fixed_mod", f => f.FixedMod == null ? null : f.FixedMod.ToArray(), new[] { "iodoTMT6plex (C)" }),
             ("max_blind_mod_count", f => f.MaxBlindModCount, 2),
             ("max_mod_mass", f => f.MaxModMass, 616.5),
@@ -764,7 +757,7 @@ namespace Flash.Tests
         };
 
         private const string AuthoredFlashtnt = @"{
-                ""min_length"": 4, ""max_length"": 9, ""allow_gap"": true, ""max_aa_in_gap"": 3, ""fixed_mod"": [""iodoTMT6plex (C)""],
+                ""min_length"": 4, ""max_length"": 9, ""fixed_mod"": [""iodoTMT6plex (C)""],
                 ""max_blind_mod_count"": 2, ""max_mod_mass"": 616.5,
                 ""var_mod"": [""Oxidation (M)"", ""Acetyl (N-term)""], ""max_var_mod_count"": 1, ""max_protein_hits"": 7,
                 ""gapped_tags"": ""off"", ""terminal_ladders"": false, ""precursor_ladders"": false,
@@ -808,7 +801,7 @@ namespace Flash.Tests
         [Test, Category("Tier1")]
         public void Identification_Flashtnt_UnauthoredStaysNull_AuthoredRoundTrips()
         {
-            Assert.AreEqual(14, FlashtntKnobs.Length, "the 14 identification.flashtnt keys");
+            Assert.AreEqual(12, FlashtntKnobs.Length, "the 12 identification.flashtnt keys");
             const string reference = @"""reference"": { ""sequence"": ""PEPTIDEK"" }";
             foreach (var unset in new[] { "{ " + reference + " }", "{ " + reference + @", ""flashtnt"": {} }" })
             {
