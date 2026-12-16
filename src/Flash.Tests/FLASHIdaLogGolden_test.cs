@@ -1560,8 +1560,13 @@ namespace Flash.Tests
             // leaf is compared with the pooled mods INSIDE its span (pooled positions count from the proteoform
             // start, as a b-label does, so a bN leaf spans 1..N): the pooled model also carries a -29.02 at 49,
             // outside b46, that no b46 scan can see.
+            //
+            // Since the OpenMS 3.6 FDmerge merge (run 49888700439) 12321.28 is characterized on 5791.85 (b48), not on
+            // b46; the anchor is precursor 12466.31 with the same 5556.75 Da b46 fragment and the same leaf pattern,
+            // G[+42.01]DVEKGKK(IFVQKCAQCHTV)[+615.17] (owner's choice 2026-12-16). Its pooled model's mod at 49 (+114.95 now)
+            // lies outside b46 as before.
             // 0.5 Da: the neighbouring isotopologue is ~1.0 Da away (same rule as the ms3_cytc oracle).
-            const double anchorMass = 12321.2828;
+            const double anchorMass = 12466.3061;
             const double anchorFrag = 5556.75;
             var idRows = ParseTsv(idPath, out var idHeader);
             int iLvlCol = Array.IndexOf(idHeader, "ms_level");
