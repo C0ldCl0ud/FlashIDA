@@ -151,9 +151,9 @@ values are validated.
 - **Thermo iAPI** (`dependencies/`, proprietary, never committed or pushed; this repo is public).
   `Thermo.TNG.Client.API` is deliberately `<Private>False</Private>` in `Flash.csproj`: licensed,
   never shipped. Do not "fix" the asymmetry with `Flash.Tests.csproj`.
-- **OpenMS DLLs** (`dll/`, tracked): CI overwrites 4 of 5 with fresh builds (only `zlib.dll` stays).
-- **`share/OpenMS` exists twice**: `FlashIDA/share/OpenMS` (148 files) is what every C# process
-  reads; `OpenMS/share/OpenMS` (254) is for ctest.
+- **OpenMS DLLs** (`dll/`, tracked): CI overwrites `OpenMS.dll` and `OpenSwathAlgo.dll` with fresh builds (`zlib.dll` and `zip.dll` stay; since OpenMS 3.6 the engine links no Qt but loads libzip).
+- **`share/OpenMS` exists twice**: `FlashIDA/share/OpenMS` (73 files) is what every C# process
+  reads; `OpenMS/share/OpenMS` (187) is for ctest.
 - **log4net**: `General` (console + `FlashLog.log`) carries everything; the `IDA` logger is never
   written to, so `IDALog.log` is always empty. `Flash.Main` overwrites both `<file>` paths to the
   run folder; keep `appendToFile=false` explicit and no `PatternString` type.

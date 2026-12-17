@@ -562,15 +562,15 @@ compares the single largest fragment with the single smallest.
   full-solution build incidentally drops a copy into `bin/`; CI depends on neither, copying
   `dependencies\*.dll` explicitly after msbuild. **Do not "fix" the asymmetry** — it encodes
   "the app must not ship this DLL; the test host may have a local copy."
-- **OpenMS runtime (in `dll/`)** — the 5 DLLs are `<None Include>` items with `<Link>` +
-  `CopyToOutputDirectory=PreserveNewest`, so they land flat in `bin/`. CI overwrites 4 of the 5
-  with a freshly built engine before the C# build; `zlib.dll` stays committed. That swap is the
+- **OpenMS runtime (in `dll/`)** — the 4 DLLs (`OpenMS.dll`, `OpenSwathAlgo.dll`, `zlib.dll`, `zip.dll`; no Qt since OpenMS 3.6) are `<None Include>` items with `<Link>` +
+  `CopyToOutputDirectory=PreserveNewest`, so they land flat in `bin/`. CI overwrites the two OpenMS ones
+  with a freshly built engine before the C# build; `zlib.dll` and `zip.dll` stay committed. That swap is the
   bridge/ABI drift detector, and every run's fresh checkout gives it for free. If you ever swap
   them by hand: `dll/` is tracked (restore it), and `Copy-Item -Force` keeps the source mtime, so
   `PreserveNewest` can skip a fresh DLL — delete `bin/` first.
-- **`share/OpenMS` exists twice and has drifted** — `FlashIDA/share/OpenMS` (148 files, pruned) is
+- **`share/OpenMS` exists twice and has drifted** — `FlashIDA/share/OpenMS` (73 files, pruned) is
   copied to `bin/share/OpenMS` and is what every C# process actually reads;
-  `OpenMS/share/OpenMS` (254 files) is what `OPENMS_DATA_PATH` points at for ctest.
+  `OpenMS/share/OpenMS` (187 files) is what `OPENMS_DATA_PATH` points at for ctest.
 - **log4net** (`App.config`) — 2 loggers, 4 appenders. `General` → colored console (threshold INFO)
   + `FlashLog.log`. `IDA` → `IDALog.log` (bare `%message`, machine-parseable) + `IDAInfoForward`,
   whose `LevelRangeFilter` is

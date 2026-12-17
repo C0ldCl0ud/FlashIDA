@@ -48,7 +48,7 @@ FLASHIda does not require specific installation and can run from any valid locat
 
 * Install, if it is not already installed `Microsoft Visual C++ 2015-2019 Redistributable (x64)` on the instrument computer, it can be [downloaded from Microsoft](https://aka.ms/vs/16/release/vc_redist.x64.exe)
 * The following runtime files are bundled with the build output and do not need to be copied manually:
-    + `OpenMS.dll`, `OpenSwathAlgo.dll`, `Qt6Core.dll`, `Qt6Network.dll`, `zlib.dll` (in the application folder)
+    + `OpenMS.dll`, `OpenSwathAlgo.dll`, `zip.dll`, `zlib.dll` (in the application folder)
     + `share\OpenMS\` (shared data directory — `OPENMS_DATA_PATH` is set automatically at startup)
 
 Software folder should look similar to this (file-level information is shown only at the first level
@@ -62,11 +62,10 @@ Software folder should look similar to this (file-level information is shown onl
 │   Mono.Options.dll
 │   OpenMS.dll
 │   OpenSwathAlgo.dll
-│   Qt6Core.dll
-│   Qt6Network.dll
 │   Spectrum-1.0.dll
 │   System.Threading.Tasks.Dataflow.dll
 │   Thermo.TNG.Factory.dll
+│   zip.dll
 │   zlib.dll
 │   
 └───share
