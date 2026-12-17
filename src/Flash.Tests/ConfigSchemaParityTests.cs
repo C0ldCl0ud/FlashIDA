@@ -219,15 +219,25 @@ namespace Flash.Tests
                 "ms_settings.ms3.IsolationMode");
             AssertRejects("{ \"identification\": { \"flashtnt\": { \"typo\": 1 } } }", "identification.flashtnt.typo");
             AssertRejects("{ \"identification\": { \"characterization\": { \"yield_gate\": { \"typo\": 1 } } } }",
-                "identification.characterization.yield_gate.typo");   // ADR-0069
+                "identification.characterization.yield_gate.typo");   // ADR-0082
+            // ADR-0082: the keys of the gates it replaced (ADR-0069's bond yield, ADR-0079's planning-time W) and the
+            // quantification MS3's own gate have no schema home any more, and each earns the migration hint.
+            AssertRejects("{ \"identification\": { \"characterization\": { \"yield_gate\": { \"thresholds\": [0.5], \"model\": \"w\" } } } }",
+                "identification.characterization.yield_gate.model", "\"thresholds\": [t0, t1, ...]");
+            AssertRejects("{ \"identification\": { \"characterization\": { \"yield_gate\": { \"threshold\": 25 } } } }",
+                "identification.characterization.yield_gate.threshold", "coverage [0.0, 0.4, 0.4], ambiguity [0.0, 0.7]");
+            AssertRejects("{ \"quantification\": { \"ms3_yield_gate\": {} } }", "quantification.ms3_yield_gate",
+                "the quantification ('Q') MS3 is ungated");
             AssertRejects("{ \"ms3\": { \"active\": true } }", "ms3");   // legacy top-level section
         }
 
-        private static void AssertRejects(string json, string expectedPathInMessage)
+        private static void AssertRejects(string json, string expectedPathInMessage, string expectedHint = null)
         {
             var ex = Assert.Throws<ArgumentException>(() => MethodConfigSerializer.Deserialize(json),
                 "Loader accepted an unknown key it should reject: " + expectedPathInMessage);
             StringAssert.Contains(expectedPathInMessage, ex.Message);
+            if (expectedHint != null)
+                StringAssert.Contains(expectedHint, ex.Message, "the retired key's migration hint is missing");
         }
 
         // Compare two object graphs leaf-by-leaf (both directions).

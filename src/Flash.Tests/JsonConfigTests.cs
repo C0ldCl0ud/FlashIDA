@@ -576,13 +576,14 @@ namespace Flash.Tests
             Assert.AreEqual(true, cz["per_proteoform"]);
         }
 
-        // ADR-0069: identification.characterization.yield_gate. Absent: null, and it crosses the bridge as null (no gate).
-        // An empty block takes the core-5 defaults on both sides of the bridge; an authored one round-trips and crosses.
+        // ADR-0082: identification.characterization.yield_gate, the MS3 send gate. Absent: null, and it crosses the bridge
+        // as null (no gate). An empty block has no thresholds (they cross as null, which the C++ side refuses: the list is
+        // required) and live_calibration true; an authored one round-trips and crosses with exactly its two keys.
         [Test, Category("Tier1")]
-        public void Characterization_YieldGate_AbsentIsNull_EmptyTakesDefaults_AuthoredRoundTrips()
+        public void Characterization_YieldGate_AbsentIsNull_EmptyHasNoThresholds_AuthoredRoundTrips()
         {
             var mp = LoadJsonMethod("method_ms3_cytc_fragments.json");
-            Assert.IsNull(mp.Config.Identification.Characterization.YieldGate, "no committed config authors yield_gate");
+            Assert.IsNull(mp.Config.Identification.Characterization.YieldGate, "method_ms3_cytc_fragments.json authors no yield_gate");
             var parsed = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(mp.ToCppJson());
             var cz = (Dictionary<string, object>)((Dictionary<string, object>)parsed["identification"])["characterization"];
             Assert.IsTrue(!cz.ContainsKey("yield_gate") || cz["yield_gate"] == null, "an unauthored yield_gate must cross as absent");
@@ -590,55 +591,58 @@ namespace Flash.Tests
             Assert.AreEqual("ranked", mp.Config.Identification.Characterization.Order, "no committed config authors order");
             Assert.AreEqual("ranked", cz["order"]);
 
+            // An empty block: the gate is on, the list has no default, live_calibration is true and written out.
             var empty = MethodConfigSerializer.Deserialize(
                 "{ \"identification\": { \"characterization\": { \"mode\": \"fragments\", \"yield_gate\": {} } } }");
-            AssertCore5(empty.Identification.Characterization.YieldGate);
-
-            mp.Config.Identification.Characterization.YieldGate = new YieldGateConfig { Threshold = 6, Intercept = -30.0 };
-            var back = MethodConfigSerializer.Deserialize(MethodConfigSerializer.Serialize(mp.Config));
-            Assert.AreEqual("yield", back.Identification.Characterization.YieldGate.RankBy);
-            Assert.AreEqual(6.0, back.Identification.Characterization.YieldGate.Threshold);
-            Assert.AreEqual(-30.0, back.Identification.Characterization.YieldGate.Intercept);
-            Assert.AreEqual(21.747494, back.Identification.Characterization.YieldGate.FragmentIsoCos);
+            Assert.IsNotNull(empty.Identification.Characterization.YieldGate, "an empty block is present: the gate is on");
+            Assert.IsNull(empty.Identification.Characterization.YieldGate.Thresholds, "thresholds has no default: it is required");
+            Assert.IsTrue(empty.Identification.Characterization.YieldGate.LiveCalibration, "live_calibration defaults to true");
+            mp.Config.Identification.Characterization.YieldGate = empty.Identification.Characterization.YieldGate;
             parsed = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(mp.ToCppJson());
             cz = (Dictionary<string, object>)((Dictionary<string, object>)parsed["identification"])["characterization"];
             var yg = (Dictionary<string, object>)cz["yield_gate"];
-            Assert.AreEqual(6.0, Convert.ToDouble(yg["threshold"]));
-            Assert.AreEqual(-30.0, Convert.ToDouble(yg["intercept"]));
-            Assert.AreEqual(1.529105, Convert.ToDouble(yg["fragment_intensity"]), 1e-12);
-            Assert.AreEqual("yield", yg["rank_by"]);
-            Assert.AreEqual("bond_yield", yg["model"], "ADR-0076: the default model crosses as a real string");
-            Assert.AreEqual(10, yg.Count, "all ten keys cross whenever the block does");
-            Assert.IsNull(yg["apply"], "ADR-0079: apply is a key of model w only, null (absent to the C++ side) under bond_yield");
+            Assert.IsTrue(yg.ContainsKey("thresholds") && yg["thresholds"] == null,
+                "an unauthored thresholds crosses as null, which the C++ side refuses");
+            Assert.AreEqual(true, yg["live_calibration"], "the C# side writes the default");
 
-            // ADR-0076: an authored model "w" round-trips and crosses.
-            mp.Config.Identification.Characterization.YieldGate.Model = "w";
-            back = MethodConfigSerializer.Deserialize(MethodConfigSerializer.Serialize(mp.Config));
-            Assert.AreEqual("w", back.Identification.Characterization.YieldGate.Model);
+            // An authored block loads.
+            var authored = MethodConfigSerializer.Deserialize(
+                "{ \"identification\": { \"characterization\": { \"mode\": \"ambiguity\", "
+                + "\"yield_gate\": { \"thresholds\": [0.0, 0.7], \"live_calibration\": false } } } }");
+            Assert.That(authored.Identification.Characterization.YieldGate.Thresholds, Is.EqualTo(new[] { 0.0, 0.7 }).Within(1e-12));
+            Assert.IsFalse(authored.Identification.Characterization.YieldGate.LiveCalibration);
+
+            // A list round-trips through the serializer and crosses in order, with exactly the two keys.
+            mp.Config.Identification.Characterization.YieldGate = new YieldGateConfig { Thresholds = new[] { 0.0, 0.4, 0.4 } };
+            var back = MethodConfigSerializer.Deserialize(MethodConfigSerializer.Serialize(mp.Config));
+            Assert.That(back.Identification.Characterization.YieldGate.Thresholds, Is.EqualTo(new[] { 0.0, 0.4, 0.4 }).Within(1e-12));
+            Assert.IsTrue(back.Identification.Characterization.YieldGate.LiveCalibration);
             parsed = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(mp.ToCppJson());
             cz = (Dictionary<string, object>)((Dictionary<string, object>)parsed["identification"])["characterization"];
-            Assert.AreEqual("w", ((Dictionary<string, object>)cz["yield_gate"])["model"]);
-            Assert.AreEqual(true, ((Dictionary<string, object>)cz["yield_gate"])["apply"], "ADR-0079: apply crosses under w, default true");
-            // ADR-0079: the shadow mode round-trips and crosses.
-            mp.Config.Identification.Characterization.YieldGate.Apply = false;
+            yg = (Dictionary<string, object>)cz["yield_gate"];
+            var t = (System.Collections.IList)yg["thresholds"];
+            Assert.AreEqual(3, t.Count);
+            Assert.AreEqual(0.0, Convert.ToDouble(t[0]));
+            Assert.AreEqual(0.4, Convert.ToDouble(t[1]), 1e-12);
+            Assert.AreEqual(0.4, Convert.ToDouble(t[2]), 1e-12);
+            Assert.AreEqual(true, yg["live_calibration"]);
+            Assert.AreEqual(2, yg.Count, "both keys cross whenever the block does, and nothing else");
+
+            // live_calibration false round-trips and crosses.
+            mp.Config.Identification.Characterization.YieldGate.LiveCalibration = false;
             back = MethodConfigSerializer.Deserialize(MethodConfigSerializer.Serialize(mp.Config));
-            Assert.AreEqual(false, back.Identification.Characterization.YieldGate.Apply);
+            Assert.IsFalse(back.Identification.Characterization.YieldGate.LiveCalibration);
             parsed = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(mp.ToCppJson());
             cz = (Dictionary<string, object>)((Dictionary<string, object>)parsed["identification"])["characterization"];
-            Assert.AreEqual(false, ((Dictionary<string, object>)cz["yield_gate"])["apply"]);
-            mp.Config.Identification.Characterization.YieldGate.Apply = true;
-            mp.Config.Identification.Characterization.YieldGate.Model = "bond_yield";
+            Assert.AreEqual(false, ((Dictionary<string, object>)cz["yield_gate"])["live_calibration"]);
 
-            // An authored rank_by and order round-trip and cross.
-            mp.Config.Identification.Characterization.YieldGate.RankBy = "intensity";
+            // An authored order round-trips and crosses beside the gate (ADR-0082 allows random and interleaved).
             mp.Config.Identification.Characterization.Order = "random";
             back = MethodConfigSerializer.Deserialize(MethodConfigSerializer.Serialize(mp.Config));
-            Assert.AreEqual("intensity", back.Identification.Characterization.YieldGate.RankBy);
             Assert.AreEqual("random", back.Identification.Characterization.Order);
             parsed = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(mp.ToCppJson());
             cz = (Dictionary<string, object>)((Dictionary<string, object>)parsed["identification"])["characterization"];
             Assert.AreEqual("random", cz["order"]);
-            Assert.AreEqual("intensity", ((Dictionary<string, object>)cz["yield_gate"])["rank_by"]);
         }
 
         // ADR-0073: characterization.order "interleaved" is a third value of the same string: it round-trips through the
@@ -653,47 +657,6 @@ namespace Flash.Tests
             var parsed = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(mp.ToCppJson());
             var cz = (Dictionary<string, object>)((Dictionary<string, object>)parsed["identification"])["characterization"];
             Assert.AreEqual("interleaved", cz["order"]);
-        }
-
-        // ADR-0069: quantification.ms3_yield_gate, the quantification MS3's own gate: the same block under its own key.
-        [Test, Category("Tier1")]
-        public void Quantification_Ms3YieldGate_AbsentIsNull_EmptyTakesDefaults_AuthoredRoundTrips()
-        {
-            var mp = LoadJsonMethod("method_quant_ms3.json");
-            Assert.IsNull(mp.Config.Quantification.Ms3YieldGate, "no committed config authors ms3_yield_gate");
-            var parsed = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(mp.ToCppJson());
-            var quant = (Dictionary<string, object>)parsed["quantification"];
-            Assert.IsTrue(!quant.ContainsKey("ms3_yield_gate") || quant["ms3_yield_gate"] == null);
-
-            var empty = MethodConfigSerializer.Deserialize("{ \"quantification\": { \"ms3_yield_gate\": {} } }");
-            AssertCore5(empty.Quantification.Ms3YieldGate);
-
-            mp.Config.Quantification.Ms3YieldGate = new YieldGateConfig { Threshold = 0.5, MassRatio = -2.0 };
-            var back = MethodConfigSerializer.Deserialize(MethodConfigSerializer.Serialize(mp.Config));
-            Assert.AreEqual(0.5, back.Quantification.Ms3YieldGate.Threshold);
-            Assert.AreEqual(-2.0, back.Quantification.Ms3YieldGate.MassRatio);
-            Assert.IsNull(back.Identification?.Characterization?.YieldGate, "one gate does not set the other");
-            parsed = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(mp.ToCppJson());
-            var yg = (Dictionary<string, object>)((Dictionary<string, object>)parsed["quantification"])["ms3_yield_gate"];
-            Assert.AreEqual(0.5, Convert.ToDouble(yg["threshold"]));
-            Assert.AreEqual(-2.0, Convert.ToDouble(yg["mass_ratio"]));
-            Assert.AreEqual("yield", yg["rank_by"]);
-
-            mp.Config.Quantification.Ms3YieldGate.RankBy = "intensity";
-            back = MethodConfigSerializer.Deserialize(MethodConfigSerializer.Serialize(mp.Config));
-            Assert.AreEqual("intensity", back.Quantification.Ms3YieldGate.RankBy);
-            parsed = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(mp.ToCppJson());
-            yg = (Dictionary<string, object>)((Dictionary<string, object>)parsed["quantification"])["ms3_yield_gate"];
-            Assert.AreEqual("intensity", yg["rank_by"]);
-            Assert.AreEqual("bond_yield", yg["model"]);
-
-            // ADR-0076: model "w" in the quantification block too.
-            mp.Config.Quantification.Ms3YieldGate.Model = "w";
-            back = MethodConfigSerializer.Deserialize(MethodConfigSerializer.Serialize(mp.Config));
-            Assert.AreEqual("w", back.Quantification.Ms3YieldGate.Model);
-            parsed = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(mp.ToCppJson());
-            yg = (Dictionary<string, object>)((Dictionary<string, object>)parsed["quantification"])["ms3_yield_gate"];
-            Assert.AreEqual("w", yg["model"]);
         }
 
         // exploration.order: absent is "ascending" and crosses the bridge as "ascending" (C++'s default too); an authored
@@ -719,22 +682,6 @@ namespace Flash.Tests
             ms3 = (Dictionary<string, object>)((Dictionary<string, object>)((Dictionary<string, object>)parsed["identification"])["characterization"])["exploration"];
             Assert.AreEqual("random", ms2["order"]);
             Assert.AreEqual("ascending", ms3["order"]);
-        }
-
-        // The core-5 fit (MS3_gate_spec.md, YieldGateSettings.h): the C# defaults pinned to the same literals the C++
-        // Config_SchemaProjection_test pins, so the two sides cannot default differently.
-        private static void AssertCore5(YieldGateConfig g)
-        {
-            Assert.IsNotNull(g, "an empty block is present: the gate is on");
-            Assert.AreEqual(1.0, g.Threshold);
-            Assert.AreEqual(-31.632174, g.Intercept);
-            Assert.AreEqual(1.529105, g.FragmentIntensity);
-            Assert.AreEqual(0.474888, g.PrecursorIntensity);
-            Assert.AreEqual(-0.105683, g.PrecursorCharge);
-            Assert.AreEqual(-2.766660, g.MassRatio);
-            Assert.AreEqual(21.747494, g.FragmentIsoCos);
-            Assert.AreEqual("yield", g.RankBy);
-            Assert.AreEqual("bond_yield", g.Model);   // ADR-0076
         }
 
         // ADR-0061 push 4c. Every identification.flashtnt key, its model value and the value an authored

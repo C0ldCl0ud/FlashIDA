@@ -759,107 +759,38 @@
             "yield_gate": {
               "type": "object",
               "additionalProperties": false,
+              "required": [
+                "thresholds"
+              ],
               "properties": {
-                "model": {
-                  "type": "string",
-                  "enum": [
-                    "bond_yield",
-                    "w"
-                  ],
-                  "description": "What the gate admits by. `bond_yield`: the predicted bond yield E of the coefficients below, `threshold` in expected bonds. `w`: the witness probability W, the chance that the MS3 shows at least one bond of its target fragment, from gradient-boosted trees over 38 inputs (30 values the logs print when the MS3 is planned and 8 features of the precursor's elution in the surveys of the last 180 s; the ms3_esm package 17's w_v13.json, shipped as share/OpenMS/FLASHIDA/ms3_w_gate.json and checked by its SHA-256; fitted on b and y fragments of an HCD MS2 and a CID MS3 in E. coli and Caco-2 LC runs). Under `w`: W is computed once, when the plan is made, for every candidate; the plan is ranked by W and takes, from the top, the targets with an uncovered bond and W >= `threshold` until `max_targets`; nothing is re-scored. `threshold` is a probability in (0, 1) and must be set; the coefficients are read and unused. Characterization block only: refused in `quantification.ms3_yield_gate`, and with multiplexed precursor charges, `fragment_charges` other than `single`, the `exhaustive` and `discriminating` modes, an MS2 other than HCD, an MS3 other than CID, or an `order` other than `ranked`. Every candidate is logged in `ms3_gate.tsv` with its 38 inputs, W and the decision; a sent MS3's W in `scan_commands.tsv` (`witness_probability`).",
-                  "default": "bond_yield",
+                "thresholds": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": 0,
+                    "exclusiveMaximum": 1
+                  },
+                  "minItems": 1,
+                  "maxItems": 10,
+                  "description": "The threshold list, 1-10 witness probabilities in [0, 1), in send order: the i-th MS3 a proteoform sends (with `per_proteoform` off, the i-th of one precursor selection) is sent only at W_live >= `thresholds[i]`, and none after the list's length is sent. Only a sent MS3 counts. Measured operating points (time-order replay of the 8 training runs): `coverage` `[0.0, 0.4, 0.4]` (51.0 % of MS3 saved, 89.9 % of the new bonds kept), `ambiguity` `[0.0, 0.7]` (60.0 % saved, 93.7 % of the verdict windows kept; `[0.0, 0.6]` is also on its frontier). `max_targets` stays a separate cap on planning; a cap below the list's length means the list is never exhausted.",
+                  "x-default-text": "required",
                   "x-adr": [
-                    "0076",
-                    "0079"
+                    "0082"
                   ]
                 },
-                "apply": {
-                  "type": [
-                    "boolean",
-                    "null"
-                  ],
-                  "description": "Under model `w`: `true` (the default) sends the plan the gate decides; `false` is the shadow mode: W is computed and every decision logged in `ms3_gate.tsv` (`applied` 0), and the plan is sent as without the gate. A key of model `w` only.",
+                "live_calibration": {
+                  "type": "boolean",
+                  "description": "`true`: W is calibrated on the run's own MS3 results, logit W_live = logit W + d, d updated once per resolved MS3 (an MS3 row of `identification.tsv` with at least one matched fragment counts as shown), starting at 0 in every run. `false`: decide on the static W (d = 0). The operating points were measured with `true`.",
                   "default": true,
                   "x-adr": [
-                    "0079"
-                  ]
-                },
-                "threshold": {
-                  "type": "number",
-                  "exclusiveMinimum": 0,
-                  "description": "Admit an MS3 only if its predicted bond yield, E = p × (L − 1), is at least this many bonds: p is the model's chance that one backbone bond inside the target fragment is witnessed by the MS3, and L the fragment's length in residues (its ion index). 1 aims at the bonds MS3 witnesses in a run that does MS3; about 6 at a run's total coverage, where an MS3 must beat the MS2 its time displaces. Above 0. Under `model: w`: the lowest witness probability W admitted, in (0, 1), required; the model's package names 0.5 and 0.835 and chooses neither.",
-                  "default": 1,
-                  "x-adr": [
-                    "0069",
-                    "0076"
-                  ]
-                },
-                "intercept": {
-                  "type": "number",
-                  "description": "The model's intercept: p = 1 / (1 + e^−η), η = intercept + fragment_intensity × log10(I_frag) + precursor_intensity × log10(I_prec) + precursor_charge × z_prec + mass_ratio × M_frag / M_prec + fragment_iso_cos × iso_cos, each input clipped to its training range first. The defaults are the core-5 fit on two Caco-2 histone runs (CID 35, 240k, 4 microscans, AGC 5e5, max_it 502 ms); another sample or MS3 setting changes the overall yield, so refit at least the intercept on one new run.",
-                  "default": -31.632174,
-                  "x-adr": [
-                    "0069"
-                  ]
-                },
-                "fragment_intensity": {
-                  "type": "number",
-                  "description": "Coefficient of log10 of the fragment's intensity at its charge in the source MS2, clipped to 372–5×10⁶.",
-                  "default": 1.529105,
-                  "x-adr": [
-                    "0069"
-                  ]
-                },
-                "precursor_intensity": {
-                  "type": "number",
-                  "description": "Coefficient of log10 of the source MS2 precursor's intensity, clipped to 6.8×10³–8.4×10⁷.",
-                  "default": 0.474888,
-                  "x-adr": [
-                    "0069"
-                  ]
-                },
-                "precursor_charge": {
-                  "type": "number",
-                  "description": "Coefficient of the source MS2 precursor's charge, clipped to 4–49.",
-                  "default": -0.105683,
-                  "x-adr": [
-                    "0069"
-                  ]
-                },
-                "mass_ratio": {
-                  "type": "number",
-                  "description": "Coefficient of the fragment's monoisotopic mass over the precursor's, clipped to 0.011–1.",
-                  "default": -2.76666,
-                  "x-adr": [
-                    "0069"
-                  ]
-                },
-                "fragment_iso_cos": {
-                  "type": "number",
-                  "description": "Coefficient of the fragment's isotope cosine, clipped to 0.85–1.0005.",
-                  "default": 21.747494,
-                  "x-adr": [
-                    "0069"
-                  ]
-                },
-                "rank_by": {
-                  "type": "string",
-                  "enum": [
-                    "yield",
-                    "intensity"
-                  ],
-                  "description": "The order the gate walks its candidates in. `yield`: by predicted bond yield, highest first, so the budget goes to the MS3 expected to witness the most bonds; a target with no ion index comes after every tested one. `intensity`: strongest first, with the yield as a pass/fail test only. Use `intensity` for a run that collects training data for a refit, so the model does not choose its own examples.",
-                  "default": "yield",
-                  "x-adr": [
-                    "0069"
+                    "0082"
                   ]
                 }
               },
-              "description": "The MS3 yield gate. Every characterization MS3 target, in every mode and with or without `per_proteoform`, is admitted only at a charge whose predicted bond yield reaches `threshold`; its charges are tried strongest first, and a refused target takes no place and, under `per_proteoform`, no cleavage slot. The candidates are walked by predicted yield, highest first, or by intensity (`rank_by`). A target with no ion index (a raw mass that matches no ion) is admitted untested, after every tested target. Each MS3's yield is logged in `scan_commands.tsv` (`predicted_bond_yield`), each refusal in `events.log`.",
-              "x-default-text": "absent: no yield gate, every MS3 the plan chooses is acquired",
+              "description": "The MS3 send gate. Present, it is always applied (there is no shadow mode). Every characterization MS3 is decided when it leaves the queue: one model, W8, gives W, the chance that the MS3 shows at least one assigned fragment ion, from gradient-boosted trees over 42 inputs (30 values the logs print when the MS3 is planned, 8 features of the precursor's elution in the surveys of the last 180 s at send, and 4 of its time in the queue; shipped as share/OpenMS/FLASHIDA/ms3_w_gate.json and checked by its SHA-256; fitted on 8 E. coli runs, HCD MS2 and CID MS3). The MS3 is sent if W_live reaches the threshold `thresholds` names for its place in send order, and refused otherwise: it leaves the queue, the next item is taken, and under `per_proteoform` its cleavage slot is given back. A CE sweep is decided at its first variant and counts as one MS3. Refused at load with `precursor_charges` or `fragment_charges` other than `single`, an MS3 or MS3 exploration activation other than CID, or the `exhaustive` and `discriminating` modes. Every decision is a row of `ms3_gate.tsv` with its 42 inputs, W, d and W_live; a sent MS3's W_live is `scan_commands.tsv`'s `witness_probability`, each refusal an `[MS3-W]` line in `events.log`. The quantification MS3 is not gated.",
+              "x-default-text": "absent: no send gate, every MS3 the plan chooses is acquired",
               "x-adr": [
-                "0069",
-                "0076"
+                "0082"
               ]
             },
             "order": {
@@ -869,7 +800,7 @@
                 "random",
                 "interleaved"
               ],
-              "description": "The order the MS3 of one plan are sent in. `ranked`: the planner's order (strongest first, or highest predicted yield first under a yield gate that ranks by yield). `random`: one random order per plan, reproducible from the run, so an MS3's rank is no longer confounded with how long it waited. `interleaved`: the plan's fragments take turns between groups (the two termini under `coverage` and `fragments`, the ambiguous modifications under `ambiguity`), each turn going to the group that has had the fewest fragments so far. Refused under `exhaustive` and `discriminating`. The order changes when each MS3 is acquired, never which MS3 the plan holds. The quantification MS3 is not reordered.",
+              "description": "The order the MS3 of one plan are sent in. `ranked`: the planner's order. `random`: one random order per plan, reproducible from the run, so an MS3's rank is no longer confounded with how long it waited. `interleaved`: the plan's fragments take turns between groups (the two termini under `coverage` and `fragments`, the ambiguous modifications under `ambiguity`), each turn going to the group that has had the fewest fragments so far. Refused under `exhaustive` and `discriminating`. The order changes when each MS3 is acquired, never which MS3 the plan holds; under `yield_gate` it is the send order the threshold list is applied in. The quantification MS3 is not reordered.",
               "default": "ranked"
             },
             "exploration": {
@@ -939,116 +870,10 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 10,
-          "description": "Stage-1 isolation windows of every quantification MS3, its anchor included, under `scan: ms3` or `both` (synchronous precursor selection). The anchor is the fragment `ms3_targets` buys; the other windows go to the strongest labelled fragment peaks (any matched fragment with a cysteine, every observed charge state a peak of its own) that no MS3 of the same identification isolates yet, whose own peak is above half of its window's signal in the identification scan, that `ms3_yield_gate` admits when it is set, and whose window overlaps none already chosen. All windows share one fill, so their reporters add up. 1 is one fragment peak per MS3; 10 is the instrument's limit (the anchor and nine notches). Inert under `scan: ms2`.",
+          "description": "Stage-1 isolation windows of every quantification MS3, its anchor included, under `scan: ms3` or `both` (synchronous precursor selection). The anchor is the fragment `ms3_targets` buys; the other windows go to the strongest labelled fragment peaks (any matched fragment with a cysteine, every observed charge state a peak of its own) that no MS3 of the same identification isolates yet, whose own peak is above half of its window's signal in the identification scan, and whose window overlaps none already chosen. All windows share one fill, so their reporters add up. 1 is one fragment peak per MS3; 10 is the instrument's limit (the anchor and nine notches). Inert under `scan: ms2`.",
           "default": 1,
           "x-adr": [
             "0080"
-          ]
-        },
-        "ms3_yield_gate": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "model": {
-              "type": "string",
-              "enum": [
-                "bond_yield",
-                "w"
-              ],
-              "description": "What the gate admits by. `bond_yield`: the predicted bond yield E of the coefficients below, `threshold` in expected bonds. `w`: the witness probability W, the chance that the MS3 shows at least one bond of its target fragment, from gradient-boosted trees over 38 inputs (30 values the logs print when the MS3 is planned and 8 features of the precursor's elution in the surveys of the last 180 s; the ms3_esm package 17's w_v13.json, shipped as share/OpenMS/FLASHIDA/ms3_w_gate.json and checked by its SHA-256; fitted on b and y fragments of an HCD MS2 and a CID MS3 in E. coli and Caco-2 LC runs). Under `w`: W is computed once, when the plan is made, for every candidate; the plan is ranked by W and takes, from the top, the targets with an uncovered bond and W >= `threshold` until `max_targets`; nothing is re-scored. `threshold` is a probability in (0, 1) and must be set; the coefficients are read and unused. Characterization block only: refused in `quantification.ms3_yield_gate`, and with multiplexed precursor charges, `fragment_charges` other than `single`, the `exhaustive` and `discriminating` modes, an MS2 other than HCD, an MS3 other than CID, or an `order` other than `ranked`. Every candidate is logged in `ms3_gate.tsv` with its 38 inputs, W and the decision; a sent MS3's W in `scan_commands.tsv` (`witness_probability`).",
-              "default": "bond_yield",
-              "x-adr": [
-                "0076",
-                "0079"
-              ]
-            },
-            "apply": {
-              "type": [
-                "boolean",
-                "null"
-              ],
-              "description": "Under model `w`: `true` (the default) sends the plan the gate decides; `false` is the shadow mode: W is computed and every decision logged in `ms3_gate.tsv` (`applied` 0), and the plan is sent as without the gate. A key of model `w` only.",
-              "default": true,
-              "x-adr": [
-                "0079"
-              ]
-            },
-            "threshold": {
-              "type": "number",
-              "exclusiveMinimum": 0,
-              "description": "Admit an MS3 only if its predicted bond yield, E = p × (L − 1), is at least this many bonds: p is the model's chance that one backbone bond inside the target fragment is witnessed by the MS3, and L the fragment's length in residues (its ion index). 1 aims at the bonds MS3 witnesses in a run that does MS3; about 6 at a run's total coverage, where an MS3 must beat the MS2 its time displaces. Above 0. Under `model: w`: the lowest witness probability W admitted, in (0, 1), required; the model's package names 0.5 and 0.835 and chooses neither.",
-              "default": 1,
-              "x-adr": [
-                "0069",
-                "0076"
-              ]
-            },
-            "intercept": {
-              "type": "number",
-              "description": "The model's intercept: p = 1 / (1 + e^−η), η = intercept + fragment_intensity × log10(I_frag) + precursor_intensity × log10(I_prec) + precursor_charge × z_prec + mass_ratio × M_frag / M_prec + fragment_iso_cos × iso_cos, each input clipped to its training range first. The defaults are the core-5 fit on two Caco-2 histone runs (CID 35, 240k, 4 microscans, AGC 5e5, max_it 502 ms); another sample or MS3 setting changes the overall yield, so refit at least the intercept on one new run.",
-              "default": -31.632174,
-              "x-adr": [
-                "0069"
-              ]
-            },
-            "fragment_intensity": {
-              "type": "number",
-              "description": "Coefficient of log10 of the fragment's intensity at its charge in the source MS2, clipped to 372–5×10⁶.",
-              "default": 1.529105,
-              "x-adr": [
-                "0069"
-              ]
-            },
-            "precursor_intensity": {
-              "type": "number",
-              "description": "Coefficient of log10 of the source MS2 precursor's intensity, clipped to 6.8×10³–8.4×10⁷.",
-              "default": 0.474888,
-              "x-adr": [
-                "0069"
-              ]
-            },
-            "precursor_charge": {
-              "type": "number",
-              "description": "Coefficient of the source MS2 precursor's charge, clipped to 4–49.",
-              "default": -0.105683,
-              "x-adr": [
-                "0069"
-              ]
-            },
-            "mass_ratio": {
-              "type": "number",
-              "description": "Coefficient of the fragment's monoisotopic mass over the precursor's, clipped to 0.011–1.",
-              "default": -2.76666,
-              "x-adr": [
-                "0069"
-              ]
-            },
-            "fragment_iso_cos": {
-              "type": "number",
-              "description": "Coefficient of the fragment's isotope cosine, clipped to 0.85–1.0005.",
-              "default": 21.747494,
-              "x-adr": [
-                "0069"
-              ]
-            },
-            "rank_by": {
-              "type": "string",
-              "enum": [
-                "yield",
-                "intensity"
-              ],
-              "description": "The order the gate walks the labelled fragments in. `yield`: by predicted bond yield, highest first. `intensity`: strongest first, with the yield as a pass/fail test only.",
-              "default": "yield",
-              "x-adr": [
-                "0069"
-              ]
-            }
-          },
-          "description": "The quantification MS3's own yield gate, with the keys of `identification.characterization.yield_gate`: a labelled fragment is bought only at a charge whose window SNR exceeds 1 and whose predicted bond yield reaches `threshold`, and a refused fragment takes no place; the fragments are walked by predicted yield, highest first, or by intensity (`rank_by`). Its own coefficients, because these MS3 use `ms_settings.ms3_quant`; the model forecasts bond coverage, so for a reporter read it stands in only for \"this MS3 will have signal\". Inert under `scan: ms2`.",
-          "x-default-text": "absent: no yield gate",
-          "x-adr": [
-            "0069",
-            "0076"
           ]
         },
         "labelling": {

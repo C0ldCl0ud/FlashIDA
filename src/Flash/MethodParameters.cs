@@ -200,7 +200,6 @@ namespace Flash
                     scan = c.Quantification.Scan,                 // ADR-0064
                     ms3_targets = c.Quantification.Ms3Targets,
                     sps_windows = c.Quantification.SpsWindows,    // ADR-0080
-                    ms3_yield_gate = ToJsonYieldGate(c.Quantification.Ms3YieldGate),   // ADR-0069
                     labelling = c.Quantification.Labelling,
                     reporter_mz_tol = c.Quantification.ReporterMZTol,
                     fold_change_threshold = c.Quantification.FoldChangeThreshold,
@@ -384,7 +383,7 @@ namespace Flash
                     min_target_mass = cz.MinTargetMass,
                     fragment_charges = cz.FragmentCharges,
                     per_proteoform = cz.PerProteoform,   // ADR-0066
-                    yield_gate = ToJsonYieldGate(cz.YieldGate),   // ADR-0069
+                    yield_gate = ToJsonYieldGate(cz.YieldGate),   // ADR-0082
                     proteins = cz.Proteins == null ? null : cz.Proteins.ToArray(),
                     order = cz.Order,
                     exploration = ToJsonExploration(cz.Exploration)
@@ -396,25 +395,18 @@ namespace Flash
         // Null in, null out -- the same "verbatim or null, never synthesized" shape as
         // exploration.kinetic_model, so an unauthored block crosses the bridge as absent and C++
         // falls back to RefineSettings' defaults.
-        /// <summary>Convert one MS3 yield gate block for the wire (ADR-0069).</summary>
+        /// <summary>Convert the MS3 send gate block for the wire (ADR-0082).</summary>
         // Null in, null out, as ToJsonRefine below: an unauthored block crosses the bridge as absent and the C++ side
-        // runs no yield gate.
+        // runs no send gate. live_calibration is always written (the C# side writes the default); an unauthored
+        // thresholds crosses as null and the C++ side refuses the block, which requires it.
         private static JsonYieldGateConfig ToJsonYieldGate(YieldGateConfig g)
         {
             if (g == null)
                 return null;
             return new JsonYieldGateConfig
             {
-                threshold = g.Threshold,
-                intercept = g.Intercept,
-                fragment_intensity = g.FragmentIntensity,
-                precursor_intensity = g.PrecursorIntensity,
-                precursor_charge = g.PrecursorCharge,
-                mass_ratio = g.MassRatio,
-                fragment_iso_cos = g.FragmentIsoCos,
-                rank_by = g.RankBy,
-                model = g.Model,
-                apply = g.Model == "w" ? (bool?)g.Apply : null   // ADR-0079
+                thresholds = g.Thresholds,
+                live_calibration = g.LiveCalibration
             };
         }
 
@@ -794,17 +786,6 @@ namespace Flash
             c.Quantification.Scan = "both";                    // non-default: ms2
             c.Quantification.Ms3Targets = 2;                   // non-default: 1
             c.Quantification.SpsWindows = 3;                   // ADR-0080, non-default: 1
-            // ADR-0069, every key non-default (and different from the characterization gate's below), so a dropped or
-            // crossed key is detectable. Legal with Active false: the inert-key warning needs quantification enabled.
-            c.Quantification.Ms3YieldGate = new YieldGateConfig
-            {
-                Threshold = 0.5, Intercept = -30.5, FragmentIntensity = 1.25, PrecursorIntensity = 0.375,
-                PrecursorCharge = -0.0625, MassRatio = -2.5, FragmentIsoCos = 20.5,
-                RankBy = "intensity",  // non-default: yield
-                // ADR-0076: the default, written out. "w" is refused under this config's precursor_charges
-                // "multiplexed"; JsonConfigTests and Config_SchemaProjection_test cover it.
-                Model = "bond_yield"
-            };
             // Channel names must be valid for the labelling above, or Config throws at load.
             // tmt10plex's N/C channels are used on purpose: they only exist in the 10-plex+ schemes,
             // so a reference that silently fell back to tmt6plex would fail here rather than pass.
@@ -980,14 +961,9 @@ namespace Flash
             c.Identification.Characterization.MinTargetMass = 617.5;
             c.Identification.Characterization.FragmentCharges = "separate";
             c.Identification.Characterization.PerProteoform = true;   // ADR-0066; the default is false
-            // ADR-0069: every key non-default.
-            c.Identification.Characterization.YieldGate = new YieldGateConfig
-            {
-                Threshold = 0.75, Intercept = -31.0, FragmentIntensity = 1.5, PrecursorIntensity = 0.5,
-                PrecursorCharge = -0.125, MassRatio = -2.75, FragmentIsoCos = 21.5,
-                RankBy = "intensity",  // non-default: yield
-                Model = "bond_yield"   // ADR-0076: see the quantification gate above
-            };
+            // ADR-0082: NO yield_gate here. The send gate is refused at load with this reference's multiplexed precursor
+            // charges and separate fragment charges, and the reference must load (ConfigSchemaParity_test); the gate's two
+            // keys are proven in JsonConfigTests and Config_SchemaProjection_test instead. It crosses as null (absent).
             c.Identification.Characterization.Proteins = new List<string> { "sequence" };   // the inline reference's accession
             c.Identification.Characterization.Order = "random";   // non-default: ranked
             c.Identification.Characterization.Exploration = new ExplorationBlockConfig

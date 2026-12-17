@@ -62,9 +62,7 @@
       "mode": "fragments",
       "max_targets": 3,
       "yield_gate": {
-        "model": "w",
-        "threshold": 0.000001,
-        "rank_by": "intensity"
+        "thresholds": [0.0, 0.0, 0.0]
       }
     }
   },

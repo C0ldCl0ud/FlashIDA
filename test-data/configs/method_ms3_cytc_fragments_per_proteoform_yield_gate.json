@@ -63,7 +63,7 @@
       "max_targets": 3,
       "per_proteoform": true,
       "yield_gate": {
-        "threshold": 25
+        "thresholds": [0.0, 0.0, 0.0]
       }
     }
   },

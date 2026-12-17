@@ -39,7 +39,7 @@ namespace Flash.Tests
         // written only when runtime.pooled_identification_log_path is non-empty (the harness sets it
         // to caseDir/PooledName, so this basename is what the engine writes).
         public const string PooledName = "pooled_identification.tsv";
-        // ADR-0079: the 6th stream, the W gate's rows (one per MS3 candidate of a W-gated plan); header only otherwise.
+        // ADR-0082: the 6th stream, the send gate's rows (one per gate decision at an MS3's dequeue); header only otherwise.
         public const string Ms3GateName = "ms3_gate.tsv";
         // ADR-0080: the 7th stream, the SPS pool's rows (one per labelled peak of a dispatch that bought); header only otherwise.
         public const string QuantMs3Name = "quant_ms3.tsv";
@@ -74,8 +74,8 @@ namespace Flash.Tests
             new Dictionary<string, string>
             {
                 { "enqueue_ts", "<TS>" },
-                // ADR-0079: W reads the peak features' times since a survey, which a harness drive's pacing sets, so a W
-                // is masked; an unscored command's -1 is kept (every golden without a W gate is unchanged).
+                // ADR-0082: the W_live that sent the MS3 reads send-time inputs a harness drive's pacing sets, so a W is
+                // masked; an unscored command's -1 is kept (every golden without a send gate is unchanged).
                 { "witness_probability", UnlessUnscored + "<W>" }
             };
         /// A mask value with this prefix masks a cell unless it is "-1" (the unscored sentinel), which is kept.
@@ -95,30 +95,41 @@ namespace Flash.Tests
             { "search_ms", "<DUR>" }
         };
         private static readonly Dictionary<string, string> NoMaskNames = new Dictionary<string, string>();
-        // ADR-0079: ms3_gate.tsv's id cells, and its wall-clock cells: the engine clock's stamps and the evaluation time,
-        // and the peak features that are times since a survey (milliseconds in a harness drive, whose pacing jitters).
+        // ADR-0082: ms3_gate.tsv's id cells, and every cell a harness drive's pacing sets: the engine clock's stamps (plan,
+        // send, the send buffer's surveys) and the evaluation time; the send-time inputs, which are read at the MS3's
+        // dequeue (the eight peak features of the precursor over the surveys of the last 180 s, the time in the queue,
+        // the surveys since the plan and the time since the last survey); and W, d and W_live, which follow them. A name
+        // is masked both bare and as a model input (in_<name>); a name the header does not carry is skipped.
         private static readonly string[] Ms3GateIdColNames =
             { "parent_tracking_id", "tracking_id", "survey_tracking_id", "buffer_last_survey_id", "last_ms1_tracking_id" };
-        private static readonly Dictionary<string, string> Ms3GateMaskNames = new Dictionary<string, string>
+        private static readonly Dictionary<string, string> Ms3GateMaskNames = BuildMs3GateMaskNames();
+
+        private static Dictionary<string, string> BuildMs3GateMaskNames()
         {
-            { "plan_ts", "<TS>" },
-            { "eval_us", "<DUR>" },
-            { "buffer_first_resolve_ts", "<TS>" },
-            { "buffer_last_resolve_ts", "<TS>" },
-            { "last_ms1_resolve_ts", "<TS>" },
-            { "pk3_since_start", "<DUR>" },
-            { "pk3_since_apex", "<DUR>" },
-            { "pk3_since_last", "<DUR>" },
-            { "pk3_trend", "<DUR>" },
-            { "in_pk3_since_start", "<DUR>" },
-            { "in_pk3_since_apex", "<DUR>" },
-            { "in_pk3_since_last", "<DUR>" },
-            { "in_pk3_trend", "<DUR>" },
-            // W, and the ranking it sets, follow those times: masked (check C rebuilds every W from the run's own logs).
-            { "w", "<W>" },
-            { "target_w", "<W>" },
-            { "w_rank", "<W>" }
-        };
+            var m = new Dictionary<string, string>
+            {
+                { "plan_ts", "<TS>" },
+                { "send_ts", "<TS>" },
+                { "eval_us", "<DUR>" },
+                { "buffer_first_resolve_ts", "<TS>" },
+                { "buffer_last_resolve_ts", "<TS>" },
+                { "last_ms1_resolve_ts", "<TS>" },
+                { "w_static", "<W>" },
+                { "d", "<W>" },
+                { "w_live", "<W>" }
+            };
+            string[] sendInputs =
+            {
+                "pk3_since_start", "pk3_since_apex", "pk3_since_last", "pk3_missed", "pk3_rel_max", "pk3_log_max",
+                "pk3_trend", "pk3_n_seen", "wait_s", "surveys_since_plan", "since_last_survey_s"
+            };
+            foreach (var n in sendInputs)
+            {
+                m[n] = "<SEND>";
+                m["in_" + n] = "<SEND>";
+            }
+            return m;
+        }
         // ADR-0080: quant_ms3.tsv's id cells (the identification scan and the MS3 a peak went to; no wall clock).
         private static readonly string[] QuantMs3IdColNames = { "parent_tracking_id", "tracking_id" };
 

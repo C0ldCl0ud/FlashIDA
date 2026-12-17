@@ -256,55 +256,21 @@ namespace Flash
         public bool? SkipPrecursorInference { get; set; }
     }
 
-    // ADR-0069. One MS3 yield gate: identification.characterization.yield_gate and quantification.ms3_yield_gate share
-    // this class (the class-level [JsonKey] only marks it as a nested config class for MethodConfigSerializer; each
-    // property's own [JsonKey] names the key). Defaults mirror YieldGateSettings.h exactly: threshold 1 expected bond and
-    // the core-5 coefficients. Declared ABOVE both of its parents for the CS0579 reason MonitorMs1Config gives.
+    // ADR-0082. The MS3 send gate, identification.characterization.yield_gate (the class-level [JsonKey] only marks it as
+    // a nested config class for MethodConfigSerializer; each property's own [JsonKey] names the key). Defaults mirror
+    // YieldGateSettings.h: no default thresholds (required), live_calibration true. Declared ABOVE its parent for the
+    // CS0579 reason MonitorMs1Config gives.
     [JsonKey("yield_gate")]
     public class YieldGateConfig
     {
-        // ADR-0076, ADR-0079. Always emitted as a real string; the C++ side refuses anything but the two values.
-        [JsonKey("model")]
-        [Description("What the gate admits by: bond_yield (the default: the predicted bond yield E of the coefficients below, threshold in expected bonds) or w (the witness probability W, the chance the MS3 shows at least one bond of its target fragment, from the trees in share/OpenMS/FLASHIDA/ms3_w_gate.json, computed once when the MS3 is planned; the plan is ranked by W and takes the targets with an uncovered bond and W >= threshold; threshold a probability in (0, 1) that must be set; the coefficients are then unused; characterization block only, with single fragment charges, an HCD MS2 and a CID MS3, under the fragments, coverage or ambiguity mode).")]
-        public string Model { get; set; } = "bond_yield";
+        // Null = unauthored; emitted as null and the C++ side refuses the block, which must carry the list.
+        [JsonKey("thresholds")]
+        [Description("Required: 1-10 witness probabilities in [0, 1). The i-th MS3 a proteoform sends (a precursor without per_proteoform) is sent only at W_live >= thresholds[i], decided when the MS3 leaves the queue; none after the list's length is sent. Measured operating points: coverage [0.0, 0.4, 0.4], ambiguity [0.0, 0.7] (0.6 is also on its frontier).")]
+        public double[] Thresholds { get; set; }
 
-        // ADR-0079. Model w only: written as null under bond_yield, which the C++ side reads as absent.
-        [JsonKey("apply")]
-        [Description("Under model w: true (the default) sends the plan the gate decides; false is the shadow mode -- W is computed and every decision logged in ms3_gate.tsv (applied 0), and the plan is sent as without the gate. Refused under bond_yield.")]
-        public bool Apply { get; set; } = true;
-
-        [JsonKey("threshold")]
-        [Description("Under model bond_yield: admit an MS3 only if its predicted bond yield E = p x (L - 1), the bonds inside its target fragment it is expected to witness, is at least this many (> 0). 1 aims at the bonds MS3 witnesses; about 6 at a run's total coverage (an MS3 must beat the MS2 its time displaces). Under model w: the lowest witness probability W sent, in (0, 1), required (the model's package tests 0.3, 0.5 and 0.8 and chooses none).")]
-        public double Threshold { get; set; } = 1.0;
-
-        [JsonKey("intercept")]
-        [Description("Model intercept. With the five coefficients below: p = 1 / (1 + exp(-(intercept + fragment_intensity x log10(I_frag) + precursor_intensity x log10(I_prec) + precursor_charge x z_prec + mass_ratio x M_frag/M_prec + fragment_iso_cos x iso_cos))), each input clipped to its training range first. Default: the core-5 fit (two Caco-2 histone runs, CID 35, 240k, 4 microscans, AGC 5e5, max_it 502 ms); refit at least this for another sample or MS3 setting.")]
-        public double Intercept { get; set; } = -31.632174;
-
-        [JsonKey("fragment_intensity")]
-        [Description("Coefficient of log10 of the fragment's intensity at its charge in the source MS2 (clipped to [372, 5e6]).")]
-        public double FragmentIntensity { get; set; } = 1.529105;
-
-        [JsonKey("precursor_intensity")]
-        [Description("Coefficient of log10 of the source MS2 precursor's intensity (clipped to [6.8e3, 8.4e7]).")]
-        public double PrecursorIntensity { get; set; } = 0.474888;
-
-        [JsonKey("precursor_charge")]
-        [Description("Coefficient of the source MS2 precursor's charge (clipped to [4, 49]).")]
-        public double PrecursorCharge { get; set; } = -0.105683;
-
-        [JsonKey("mass_ratio")]
-        [Description("Coefficient of the fragment's monoisotopic mass over the precursor's (clipped to [0.011, 1]).")]
-        public double MassRatio { get; set; } = -2.766660;
-
-        [JsonKey("fragment_iso_cos")]
-        [Description("Coefficient of the fragment's isotope cosine (clipped to [0.85, 1.0005]).")]
-        public double FragmentIsoCos { get; set; } = 21.747494;
-
-        // Always emitted as a real string; the C++ side refuses anything but the two values.
-        [JsonKey("rank_by")]
-        [Description("The order a gated plan walks its candidates in: yield (the default: by predicted bond yield, highest first; a target with no ion index after every tested one) or intensity (strongest first, the yield as a pass/fail test only: the setting for runs that collect training data).")]
-        public string RankBy { get; set; } = "yield";
+        [JsonKey("live_calibration")]
+        [Description("true (the default): W is calibrated live on the run's own MS3 results (logit W_live = logit W + d); false: decide on the static W (d = 0). The operating points were measured with true.")]
+        public bool LiveCalibration { get; set; } = true;
     }
 
     [JsonKey("quantification")]
@@ -332,11 +298,6 @@ namespace Flash
             + "fragment ms3_targets would buy, the other windows the strongest unused labelled fragment peaks whose "
             + "windows do not overlap. 1 = one fragment peak per MS3. Read under scan ms3 and both")]
         public int SpsWindows { get; set; } = 1;
-
-        // ADR-0069. Null = absent = no yield gate on the quantification MS3.
-        [JsonKey("ms3_yield_gate")]
-        [Description("The quantification MS3's own yield gate (ADR-0069): present, a labelled fragment is bought only at a charge whose predicted bond yield reaches its threshold, and a refused fragment hands its place on. Its own coefficients, because these MS3 use ms_settings.ms3_quant. Absent: no gate. Read under scan ms3 and both")]
-        public YieldGateConfig Ms3YieldGate { get; set; }
 
         // Defaults equal the engine's (Config.cpp). Without an initializer a config that omits the key
         // would emit 0.0 across the bridge -- every ratio differential -- because ToCppJson emits
@@ -674,9 +635,9 @@ namespace Flash
         [Description("One live MS3 plan per proteoform (ADR-0066): a newer identification of the same proteoform (protein, start/end, mass) replaces its MS3s not yet sent; a sent fragment is acquired again only at 2x its sent intensity; at most max_targets distinct cleavages per proteoform per run; only fragments whose isolation window SNR exceeds 1.")]
         public bool PerProteoform { get; set; } = false;
 
-        // ADR-0069. Null = absent = no yield gate: every MS3 plan exactly as before.
+        // ADR-0082. Null = absent = no send gate: every planned MS3 is sent.
         [JsonKey("yield_gate")]
-        [Description("The MS3 yield gate (ADR-0069): present, every characterization MS3 target, in every mode and with or without per_proteoform, is admitted only at a charge whose predicted bond yield reaches the threshold; a refused target hands its place on. A target with no ion index (a raw mass that matches no ion) is admitted untested. Absent: no gate.")]
+        [Description("The MS3 send gate (ADR-0082): present, it is always applied. Every characterization MS3 is decided when it leaves the queue, on its live witness probability W_live (one model, W8: the chance the MS3 shows at least one assigned fragment ion) against the threshold list; a refused MS3 leaves the queue and gives back what its plan took. A CE sweep is decided at its first variant and counts as one MS3. Requires single precursor and fragment charges, a CID MS3 and the fragments, coverage or ambiguity mode. Absent: no gate.")]
         public YieldGateConfig YieldGate { get; set; }
 
         // Null = absent = every protein. C++ owns every check (an empty list, a blank entry, an entry not in the reference).
@@ -1069,7 +1030,6 @@ namespace Flash
         public string scan { get; set; }
         public int ms3_targets { get; set; }
         public int sps_windows { get; set; }                       // ADR-0080
-        public JsonYieldGateConfig ms3_yield_gate { get; set; }   // ADR-0069; null when unauthored
         public string labelling { get; set; }
         public double reporter_mz_tol { get; set; }
         public double fold_change_threshold { get; set; }
@@ -1287,25 +1247,18 @@ namespace Flash
         public double min_target_mass { get; set; }
         public string fragment_charges { get; set; }
         public bool per_proteoform { get; set; }
-        public JsonYieldGateConfig yield_gate { get; set; }   // ADR-0069; null when unauthored
+        public JsonYieldGateConfig yield_gate { get; set; }   // ADR-0082; null when unauthored
         public string[] proteins { get; set; }                // null when unauthored
         public string order { get; set; }
         public JsonExplorationBlockConfig exploration { get; set; }
     }
 
-    // ADR-0069. Emit DTO for YieldGateConfig; all ten keys written whenever the block is (model: ADR-0076; apply: ADR-0079).
+    // ADR-0082. Emit DTO for YieldGateConfig; both keys written whenever the block is (an unauthored thresholds as null,
+    // which the C++ side refuses: the list is required).
     public class JsonYieldGateConfig
     {
-        public double threshold { get; set; }
-        public double intercept { get; set; }
-        public double fragment_intensity { get; set; }
-        public double precursor_intensity { get; set; }
-        public double precursor_charge { get; set; }
-        public double mass_ratio { get; set; }
-        public double fragment_iso_cos { get; set; }
-        public string rank_by { get; set; }
-        public string model { get; set; }   // ADR-0076
-        public bool? apply { get; set; }    // ADR-0079: model w only, null otherwise
+        public double[] thresholds { get; set; }
+        public bool live_calibration { get; set; }
     }
 
     public class JsonReferenceConfig

@@ -150,14 +150,6 @@ namespace Flash.Tests
             RunCase("quant_ms3", "method_quant_ms3.json", "ms1_itmt_ydfz.txt", "ms2_itmt_ydfz_cid28_scan1325.txt",
                     minMs2Commands: 1, ms3FixtureFor: QuantMs3Reporters, postDriveAssert: AssertQuantMs3Bought);
 
-        // ADR-0069: method_quant_ms3_yield_gate.json is method_quant_ms3.json with quantification.ms3_yield_gate at its
-        // default threshold of 1 expected bond. The one 'Q' MS3 quant_ms3 buys is at a predicted bond yield below 1, so
-        // every difference from quant_ms3 is the quantification yield gate's.
-        [Test, Category("Tier2")]
-        public void Golden_QuantMs3_YieldGate() =>
-            RunCase("quant_ms3_yield_gate", "method_quant_ms3_yield_gate.json", "ms1_itmt_ydfz.txt",
-                    "ms2_itmt_ydfz_cid28_scan1325.txt", minMs2Commands: 1, ms3FixtureFor: QuantMs3Reporters);
-
         // ADR-0080: method_quant_ms3_sps.json is method_quant_ms3.json with quantification.sps_windows 10, so every
         // difference from quant_ms3 is the SPS fill of the one 'Q' MS3's stage 1. AssertSpsWindows is in-test.
         [Test, Category("Tier2")]
@@ -781,26 +773,11 @@ namespace Flash.Tests
                     "ms2_cytc_fresh_scan57.txt", feedMs3: true, ms3Map: ms3Map, minMs2Commands: 1);
         }
 
-        // ADR-0069: the yield gate. method_ms3_cytc_fragments_yield_gate.json is method_ms3_cytc_fragments.json with
-        // identification.characterization.yield_gate at 25 expected bonds: ms3_fragments_cytc's MS3 sit at predicted bond
-        // yields 7-44 (median 28), so the gate both refuses and promotes the next candidates, and every difference from
-        // ms3_fragments_cytc is the gate's. The row's predicted_bond_yield is the decision value.
-        [Test, Category("Tier2")]
-        public void Golden_MS3_FragmentsObjective_YieldGate_CytC()
-        {
-            var ms3Map = BuildMs3MassMap(SpectraDir);
-            if (ms3Map.Count == 0)
-            {
-                Assert.Pass("No ms3_cytc_*_scan*.txt fixtures present — yield-gated fragments MS3 cytC golden skipped cleanly (no MS2-as-MS3 fabrication).");
-                return;
-            }
-            RunCase("ms3_fragments_cytc_yield_gate", "method_ms3_cytc_fragments_yield_gate.json", "ms1_cytc.txt",
-                    "ms2_cytc_fresh_scan57.txt", feedMs3: true, ms3Map: ms3Map, minMs2Commands: 1);
-        }
-
-        // ADR-0069 x ADR-0066: the same gate under per_proteoform -- method_ms3_cytc_fragments_per_proteoform.json with the
-        // yield gate at 25. A refused fragment takes no cleavage slot, so the difference from
-        // ms3_fragments_cytc_per_proteoform is which fragments the slots go to.
+        // ADR-0082 x ADR-0066: the send gate under per_proteoform -- method_ms3_cytc_fragments_per_proteoform.json with
+        // yield_gate thresholds [0.0, 0.0, 0.0]: every W passes, so only the list's length decides (at most three MS3 sent
+        // per proteoform, counted in its registry entry) and the run is reproducible although W is not. The difference
+        // from ms3_fragments_cytc_per_proteoform is the count cap's; a refusal (max_sent_reached) gives its cleavage slot
+        // back at the next planning.
         [Test, Category("Tier2")]
         public void Golden_MS3_FragmentsObjective_PerProteoform_YieldGate_CytC()
         {
@@ -814,13 +791,13 @@ namespace Flash.Tests
                     "ms1_cytc.txt", "ms2_cytc_fresh_scan57.txt", feedMs3: true, ms3Map: ms3Map, minMs2Commands: 1);
         }
 
-        // ADR-0079: the W gate of package 17. method_ms3_cytc_fragments_w_gate.json is
-        // method_ms3_cytc_fragments_yield_gate.json with the gate's model switched to w, rank_by intensity and a threshold of
-        // 1e-6: the shipped model (share/OpenMS/FLASHIDA/ms3_w_gate.json) scores every candidate once at its plan and every
-        // one passes, so the plan is the planner's own and reproducible. W itself is not: four of its 38 inputs are times
-        // since a survey, set here by the drive's pacing (cytC W 0.58-0.97, every row its own value), so the comparer masks
-        // W, the rank by W and those times; contract check C (check_gate_log.py) rebuilds every logged W and decision from
-        // this run's own logs on every run. Every candidate is a row of ms3_gate.tsv.
+        // ADR-0082: the MS3 send gate. method_ms3_cytc_fragments_w_gate.json is method_ms3_cytc_fragments.json with
+        // identification.characterization.yield_gate thresholds [0.0, 0.0, 0.0] and live_calibration at its default: the
+        // shipped W8 model (share/OpenMS/FLASHIDA/ms3_w_gate.json) scores every MS3 at its dequeue, without per_proteoform
+        // per precursor_id, and every W passes, so only the list's length (three MS3 sent per unit) decides and the run is
+        // reproducible. W is not: the send-time inputs (the precursor's elution in the surveys at send, the time in the
+        // queue, the time since the last survey) are set here by the drive's pacing, so the comparer masks W, d, W_live
+        // and those inputs. Every gate decision is a row of ms3_gate.tsv.
         [Test, Category("Tier2")]
         public void Golden_MS3_FragmentsObjective_WGate_CytC()
         {

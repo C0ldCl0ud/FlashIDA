@@ -259,7 +259,33 @@ namespace Flash
                 // tag:max_aa_in_gap: its gapped tags (identification.flashtnt.gapped_tags) search gaps of any length.
                 { "identification.flashtnt.allow_gap", "identification.flashtnt.allow_gap is retired: FLASHTnT no longer has mass gaps in sequence tags (its gapped tags, identification.flashtnt.gapped_tags, search gaps of any length). Delete the key; " + MigrateIdentification },
                 { "identification.flashtnt.max_aa_in_gap", "identification.flashtnt.max_aa_in_gap is retired with allow_gap: FLASHTnT no longer has mass gaps in sequence tags. Delete the key; " + MigrateIdentification },
+                // ADR-0082: the keys of the gates the MS3 send gate replaced (ADR-0069's bond yield, ADR-0076/0079's
+                // planning-time W), and the quantification MS3's own gate. The C++ loader carries the same message, but
+                // C# validates first, so without these a user would see only a bare "unknown key".
+                { YieldGatePath + "model", YieldGatePath + "model is removed. " + RetiredYieldGate },
+                { YieldGatePath + "threshold", YieldGatePath + "threshold is removed. " + RetiredYieldGate },
+                { YieldGatePath + "apply", YieldGatePath + "apply is removed: the send gate is always applied (no shadow mode). " + RetiredYieldGate },
+                { YieldGatePath + "rank_by", YieldGatePath + "rank_by is removed: every planner walks by intensity again. " + RetiredYieldGate },
+                { YieldGatePath + "intercept", YieldGatePath + "intercept is removed with the predicted bond yield. " + RetiredYieldGate },
+                { YieldGatePath + "fragment_intensity", YieldGatePath + "fragment_intensity is removed with the predicted bond yield. " + RetiredYieldGate },
+                { YieldGatePath + "precursor_intensity", YieldGatePath + "precursor_intensity is removed with the predicted bond yield. " + RetiredYieldGate },
+                { YieldGatePath + "precursor_charge", YieldGatePath + "precursor_charge is removed with the predicted bond yield. " + RetiredYieldGate },
+                { YieldGatePath + "mass_ratio", YieldGatePath + "mass_ratio is removed with the predicted bond yield. " + RetiredYieldGate },
+                { YieldGatePath + "fragment_iso_cos", YieldGatePath + "fragment_iso_cos is removed with the predicted bond yield. " + RetiredYieldGate },
+                {
+                    "quantification.ms3_yield_gate",
+                    "quantification.ms3_yield_gate is removed (ADR-0082): the quantification ('Q') MS3 is ungated, and an SPS "
+                    + "window needs window SNR > 1 only. Delete the block."
+                },
             };
+
+        private const string YieldGatePath = "identification.characterization.yield_gate.";
+
+        private const string RetiredYieldGate =
+            "The MS3 send gate (ADR-0082) has one model (W8), decides every MS3 when it is sent and is always applied. Write "
+            + "\"thresholds\": [t0, t1, ...] (the i-th MS3 a proteoform sends needs W_live >= t[i]; coverage [0.0, 0.4, 0.4], "
+            + "ambiguity [0.0, 0.7]) and, optionally, \"live_calibration\" (default true); delete the old keys. The quantification "
+            + "('Q') MS3 is ungated.";
 
         private const string MigrateIdentification =
             "FlashIDA/test-scripts/migrate_identification.py rewrites a method file or folder (it also strips the tag-targeting keys).";
