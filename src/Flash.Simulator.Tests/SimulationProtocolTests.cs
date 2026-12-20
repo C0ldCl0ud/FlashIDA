@@ -503,7 +503,8 @@ namespace Flash.Tests
                     CollectionAssert.AreEqual(new[] { "sequence", "rt_seconds", "tracking_id",
                         "ms_level", "priority", "disposition", "precursor_mz", "faims_cv",
                         "mono_mass", "charge", "faims_enabled", "additional_precursor_mzs",
-                        "additional_charges" }, lines[0].Split('\t'));
+                        "additional_charges", "native_tracking_id", "replay_route", "source_faims_enabled",
+                        "source_faims_cv", "original_scan_number" }, lines[0].Split('\t'));
                     var surveyFields = lines[1].Split('\t');
                     Assert.AreEqual(18, surveyFields.Length);
                     CollectionAssert.AreEqual(new[] { "", "", enabled.ToString(CultureInfo.InvariantCulture), "", "" },
