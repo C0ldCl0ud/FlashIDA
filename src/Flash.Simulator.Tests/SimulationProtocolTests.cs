@@ -505,12 +505,12 @@ namespace Flash.Tests
                         "mono_mass", "charge", "faims_enabled", "additional_precursor_mzs",
                         "additional_charges" }, lines[0].Split('\t'));
                     var surveyFields = lines[1].Split('\t');
-                    Assert.AreEqual(13, surveyFields.Length);
+                    Assert.AreEqual(18, surveyFields.Length);
                     CollectionAssert.AreEqual(new[] { "", "", enabled.ToString(CultureInfo.InvariantCulture), "", "" },
                         new[] { surveyFields[8], surveyFields[9], surveyFields[10], surveyFields[11], surveyFields[12] });
                     Assert.AreEqual("", surveyFields[6]);
                     var fields = lines[2].Split('\t');
-                    Assert.AreEqual(13, fields.Length);
+                    Assert.AreEqual(18, fields.Length);
                     Assert.AreEqual("!!B2", fields[2]);
                     Assert.AreEqual("unfulfilled", fields[5]);
                     Assert.AreEqual(mz, fields[6]);
@@ -520,6 +520,128 @@ namespace Flash.Tests
                 }
             }
             finally { Thread.CurrentThread.CurrentCulture = saved; }
+        }
+
+        private static ScanCommand Survey(double cv, string id, bool enabled = true)
+        {
+            return new ScanCommand { MsnLevel = 1, FaimsEnabled = enabled ? 1 : 0,
+                FaimsCv = cv, ScanDescription = id };
+        }
+
+        [Test, Category("Tier1")]
+        public void RecordedCvRoutesPreserveOrderAndKeepNativeStateSeparate()
+        {
+            var a = new FakeEngine();
+            a.Commands.Enqueue(Survey(-40, "S1"));
+            a.Commands.Enqueue(new ScanCommand { MsnLevel = 2, FaimsEnabled = 1, FaimsCv = -40,
+                ScanDescription = "R1", MonoMass = 12000, NumStages = 1,
+                Stages = new[] { new IsolationStage { ChargeState = 12, PrecursorMz = 1001 } } });
+            a.Commands.Enqueue(Survey(-40, "S2"));
+            a.Commands.Enqueue(Survey(-40, "S3"));
+            var b = new FakeEngine();
+            b.Commands.Enqueue(Survey(-60, "S1"));
+            b.Commands.Enqueue(new ScanCommand { MsnLevel = 2, FaimsEnabled = 1, FaimsCv = -60,
+                ScanDescription = "R1", MonoMass = 12000 });
+            b.Commands.Enqueue(Survey(-60, "S2"));
+            using (var log = new StringWriter())
+            using (var router = new RoutedSimulationProcessor(new[] {
+                new ReplayGroup { cv = -40, ms1_count = 2 },
+                new ReplayGroup { cv = -60, ms1_count = 1 }
+            }, log, (cv, route) => cv == -40 ? a : b))
+            {
+                router.Process(LoadSample(ScanText(1, cv: "-40")));
+                router.Process(LoadSample(ScanText(2, cv: "-60")));
+                router.Process(LoadSample(ScanText(3, cv: "-40")));
+                router.VerifyComplete();
+                Assert.AreEqual(2, a.ProcessCount);
+                Assert.AreEqual(1, b.ProcessCount);
+                Assert.AreEqual("S2", a.LastDescription);
+                StringAssert.Contains("cv_route_1:R1", log.ToString());
+                StringAssert.Contains("cv_route_2:R1", log.ToString());
+                var surveys = new List<string>();
+                foreach (string line in log.ToString().Split(new[] {'\n'}, StringSplitOptions.RemoveEmptyEntries))
+                    if (line.Contains("survey_echo")) surveys.Add(line.Split('\t')[0]);
+                CollectionAssert.AreEqual(new[] {"1", "2", "3"}, surveys);
+            }
+        }
+
+        [Test, Category("Tier1")]
+        public void RecordedCvRejectsUnknownGroupAndIncompleteCounts()
+        {
+            var engine = new FakeEngine();
+            engine.Commands.Enqueue(Survey(-40, "S1"));
+            engine.Commands.Enqueue(Survey(-40, "S2"));
+            using (var log = new StringWriter())
+            using (var router = new RoutedSimulationProcessor(new[] {
+                new ReplayGroup { cv = -40, ms1_count = 2 }
+            }, log, (cv, route) => engine))
+            {
+                Assert.Throws<InvalidOperationException>(() => router.Process(LoadSample(ScanText(1, cv: "-60"))));
+                router.Process(LoadSample(ScanText(1, cv: "-40")));
+                Assert.Throws<IOException>(() => router.VerifyComplete());
+            }
+        }
+
+        [Test, Category("Tier1")]
+        public void StrictSharedSchedulerCanReplayMatchingCvTransitions()
+        {
+            var engine = new FakeEngine();
+            engine.Commands.Enqueue(Survey(-40, "S1"));
+            engine.Commands.Enqueue(Survey(-60, "S2"));
+            engine.Commands.Enqueue(Survey(-40, "S3"));
+            using (var log = new StringWriter())
+            {
+                var processor = new SimulatedAcquisitionProcessor(engine, log);
+                processor.Process(LoadSample(ScanText(1, cv: "-40")));
+                processor.Process(LoadSample(ScanText(2, cv: "-60")));
+                Assert.AreEqual(2, engine.ProcessCount);
+                Assert.Throws<InvalidOperationException>(() => processor.Process(LoadSample(ScanText(3, cv: "-60"))));
+                Assert.AreEqual(2, engine.ProcessCount);
+            }
+        }
+
+        [Test, Category("Tier1")]
+        public void ReplayPlanDistinguishesZeroCvFromUnannotated()
+        {
+            var plan = new ReplayPlan { schema_version = 1, mode = "recorded-cv", scan_count = 2,
+                replay_groups = new[] {new ReplayGroup { cv = 0, ms1_count = 1 },
+                    new ReplayGroup { cv = null, ms1_count = 1 }} };
+            plan.Validate();
+            plan.mode = "native-cycle";
+            Assert.Throws<FormatException>(() => plan.Validate());
+        }
+
+        [Test, Category("Tier1")]
+        public void StrictReplayAuditsDeclaredCounts()
+        {
+            var engine = new FakeEngine();
+            engine.Commands.Enqueue(Survey(-40, "S1"));
+            engine.Commands.Enqueue(Survey(-60, "S2"));
+            engine.Commands.Enqueue(Survey(-40, "S3"));
+            using (var log = new StringWriter())
+            {
+                var strict = new StrictReplayProcessor(new[] {
+                    new ReplayGroup { cv = -40, ms1_count = 1 },
+                    new ReplayGroup { cv = -60, ms1_count = 1 }
+                }, new SimulatedAcquisitionProcessor(engine, log));
+                strict.Process(LoadSample(ScanText(1, cv: "-40")));
+                Assert.Throws<IOException>(() => strict.VerifyComplete());
+                Assert.Throws<InvalidOperationException>(() => strict.Process(LoadSample(ScanText(2, cv: "-40"))));
+                strict.Process(LoadSample(ScanText(2, cv: "-60")));
+                strict.VerifyComplete();
+                Assert.AreEqual(2, engine.ProcessCount);
+            }
+        }
+
+        [Test, Category("Tier1")]
+        public void PythonManifestDeserializesZeroAndMissingCvSeparately()
+        {
+            string json = "{\"schema_version\":1,\"mode\":\"recorded-cv\",\"scan_count\":2," +
+                "\"replay_groups\":[{\"cv\":0,\"ms1_count\":1},{\"cv\":null,\"ms1_count\":1}]}";
+            var plan = new JavaScriptSerializer().Deserialize<ReplayPlan>(json);
+            plan.Validate();
+            Assert.AreEqual(0.0, plan.replay_groups[0].cv.Value);
+            Assert.IsFalse(plan.replay_groups[1].cv.HasValue);
         }
 
         private static SimulatedSpectrum LoadSample(string input)

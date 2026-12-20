@@ -3,6 +3,8 @@ using System.Globalization;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Linq;
+using System.Web.Script.Serialization;
 
 namespace Flash.IDA
 {
@@ -55,20 +57,32 @@ namespace Flash.IDA
         private readonly TextWriter commands;
         private ScanCommand nextSurvey;
         private bool hasNextSurvey;
+        private readonly string route;
+        private readonly bool enforceRoute;
         private readonly CultureInfo culture = CultureInfo.InvariantCulture;
 
-        public SimulatedAcquisitionProcessor(ISimulationEngine engine, TextWriter commands)
+        public SimulatedAcquisitionProcessor(ISimulationEngine engine, TextWriter commands,
+            string route = "", bool writeHeader = true, bool enforceRoute = false)
         {
             if (engine == null) throw new ArgumentNullException("engine");
             if (commands == null) throw new ArgumentNullException("commands");
             this.engine = engine;
             this.commands = commands;
-            commands.WriteLine("sequence\trt_seconds\ttracking_id\tms_level\tpriority\tdisposition\tprecursor_mz\tfaims_cv\tmono_mass\tcharge\tfaims_enabled\tadditional_precursor_mzs\tadditional_charges");
+            this.route = route;
+            this.enforceRoute = enforceRoute;
+            if (writeHeader) WriteHeader(commands);
+        }
+
+        internal static void WriteHeader(TextWriter commands)
+        {
+            commands.WriteLine("sequence\trt_seconds\ttracking_id\tms_level\tpriority\tdisposition\tprecursor_mz\tfaims_cv\tmono_mass\tcharge\tfaims_enabled\tadditional_precursor_mzs\tadditional_charges\tnative_tracking_id\treplay_route\tsource_faims_enabled\tsource_faims_cv\toriginal_scan_number");
             commands.Flush();
         }
 
         private void Log(SimulatedSpectrum scan, ScanCommand command, string disposition)
         {
+            if (enforceRoute && !MatchesCv(scan, command))
+                throw new InvalidOperationException("Native command CV differs from its isolated replay route at scan " + scan.Sequence);
             string precursor = "", mass = "", charge = "";
             var extraMzs = new List<string>();
             var extraCharges = new List<string>();
@@ -94,7 +108,7 @@ namespace Flash.IDA
             {
                 scan.Sequence.ToString(culture),
                 (scan.RetentionTimeMinutes * 60.0).ToString("R", culture),
-                command.ScanDescription ?? "",
+                (String.IsNullOrEmpty(route) ? "" : route + ":") + (command.ScanDescription ?? ""),
                 command.MsnLevel.ToString(culture),
                 command.Priority.ToString(culture),
                 disposition,
@@ -104,7 +118,11 @@ namespace Flash.IDA
                 charge,
                 command.FaimsEnabled.ToString(culture),
                 String.Join(",", extraMzs),
-                String.Join(",", extraCharges)
+                String.Join(",", extraCharges),
+                command.ScanDescription ?? "", route,
+                scan.FaimsEnabled ? "1" : "0",
+                scan.FaimsEnabled ? scan.FaimsCv.ToString("R", culture) : "",
+                scan.InstrumentScanNumber.ToString(culture)
             }));
             commands.Flush();
         }
@@ -157,6 +175,12 @@ namespace Flash.IDA
             throw new IOException("Command drain exceeded safety bound without a survey");
         }
 
+        internal static bool MatchesCv(SimulatedSpectrum scan, ScanCommand command)
+        {
+            bool enabled = command.FaimsEnabled != 0;
+            return scan.FaimsEnabled == enabled && (!enabled || Math.Abs(scan.FaimsCv - command.FaimsCv) <= 0.15);
+        }
+
         public void Process(SimulatedSpectrum scan)
         {
             if (scan.MsLevel != 1)
@@ -166,11 +190,9 @@ namespace Flash.IDA
 
             ScanCommand survey = nextSurvey;
             hasNextSurvey = false;
-            bool cmdFaims = survey.FaimsEnabled != 0;
-            if (scan.FaimsEnabled != cmdFaims ||
-                (cmdFaims && Math.Abs(scan.FaimsCv - survey.FaimsCv) > 0.15))
+            if (!MatchesCv(scan, survey))
                 throw new InvalidOperationException("Source FAIMS CV disagrees with FLASHIda method command; " +
-                    "use a single matching CV in protocol v1.");
+                    "strict replay cannot substitute spectra from another CV.");
 
             Log(scan, survey, "survey_echo");
             int result = engine.ProcessScan(scan, survey.ScanDescription);
@@ -180,6 +202,144 @@ namespace Flash.IDA
             // Flush decisions (including unfulfilled MS2 requests) before acknowledging the
             // incoming survey to the producer. The next survey is retained, not discarded.
             DrainUntilSurvey(scan);
+        }
+    }
+
+    public sealed class ReplayGroup
+    {
+        public double? cv { get; set; }
+        public int ms1_count { get; set; }
+    }
+
+    public sealed class ReplayPlan
+    {
+        public int schema_version { get; set; }
+        public string mode { get; set; }
+        public int scan_count { get; set; }
+        public ReplayGroup[] replay_groups { get; set; }
+        public ReplayGroup[] source_groups { get; set; }
+        public double? requested_cv { get; set; }
+        public int? max_scans { get; set; }
+
+        public void Validate()
+        {
+            if (schema_version != 1 || (mode != "recorded-cv" && mode != "native-cycle") ||
+                scan_count <= 0 || replay_groups == null || replay_groups.Length == 0)
+                throw new FormatException("Invalid replay-plan.json");
+            var unique = new HashSet<string>();
+            foreach (var group in replay_groups)
+            {
+                if (group == null || group.ms1_count <= 0 ||
+                    (group.cv.HasValue && (Double.IsNaN(group.cv.Value) || Double.IsInfinity(group.cv.Value))) ||
+                    !unique.Add(RoutedSimulationProcessor.Key(group.cv)))
+                    throw new FormatException("Invalid or duplicate replay CV group");
+            }
+            if (replay_groups.Sum(g => (long)g.ms1_count) != scan_count)
+                throw new FormatException("Replay group counts disagree with scan count");
+            if (mode == "native-cycle" && replay_groups.Length > 1 && replay_groups.Any(g => !g.cv.HasValue))
+                throw new FormatException("Native-cycle replay cannot mix FAIMS on/off");
+        }
+    }
+
+    /// <summary>
+    /// Chronological dispatch to one persistent native engine per recorded CV.
+    /// No engine sees another CV's survey or exclusion state. This is a fixed
+    /// acquisition replay, not an emulation of cross-CV adaptive scheduling.
+    /// </summary>
+    public sealed class RoutedSimulationProcessor : ISimulatedScanProcessor, IDisposable
+    {
+        private sealed class Route
+        {
+            public ISimulationEngine Engine;
+            public SimulatedAcquisitionProcessor Processor;
+            public int Expected;
+            public int Seen;
+        }
+
+        private readonly Dictionary<string, Route> routes = new Dictionary<string, Route>();
+        private bool disposed;
+
+        internal static string Key(double? cv)
+        {
+            return cv.HasValue ? (cv.Value == 0 ? "0" : cv.Value.ToString("R", CultureInfo.InvariantCulture)) : "off";
+        }
+
+        public RoutedSimulationProcessor(ReplayGroup[] groups, TextWriter commands,
+            Func<double?, string, ISimulationEngine> factory)
+        {
+            SimulatedAcquisitionProcessor.WriteHeader(commands);
+            try
+            {
+                for (int i = 0; i < groups.Length; ++i)
+                {
+                    var g = groups[i];
+                    string routeName = "cv_route_" + (i + 1).ToString(CultureInfo.InvariantCulture);
+                    var engine = factory(g.cv, routeName);
+                    routes.Add(Key(g.cv), new Route
+                    {
+                        Engine = engine, Expected = g.ms1_count,
+                        Processor = new SimulatedAcquisitionProcessor(engine, commands, routeName,
+                            writeHeader: false, enforceRoute: true)
+                    });
+                }
+            }
+            catch { Dispose(); throw; }
+        }
+
+        public void Process(SimulatedSpectrum scan)
+        {
+            Route route;
+            if (disposed || !routes.TryGetValue(Key(scan.FaimsEnabled ? (double?)scan.FaimsCv : null), out route))
+                throw new InvalidOperationException("Spectrum CV was not declared in the replay plan at sequence " + scan.Sequence);
+            if (route.Seen >= route.Expected)
+                throw new InvalidOperationException("Too many spectra for recorded CV at sequence " + scan.Sequence);
+            route.Processor.Process(scan);
+            ++route.Seen;
+        }
+
+        public void VerifyComplete()
+        {
+            if (routes.Values.Any(r => r.Seen != r.Expected))
+                throw new IOException("Replay ended before every declared CV scan was processed");
+        }
+
+        public void Dispose()
+        {
+            if (disposed) return;
+            disposed = true;
+            foreach (var route in routes.Values)
+            {
+                var disposable = route.Engine as IDisposable;
+                if (disposable != null) disposable.Dispose();
+            }
+        }
+    }
+
+    /// <summary>Audit strict single-engine replay against the declared per-CV counts.</summary>
+    public sealed class StrictReplayProcessor : ISimulatedScanProcessor
+    {
+        private readonly ISimulatedScanProcessor processor;
+        private readonly Dictionary<string, int> remaining;
+        public StrictReplayProcessor(ReplayGroup[] groups, ISimulatedScanProcessor processor)
+        {
+            this.processor = processor;
+            remaining = groups.ToDictionary(g => RoutedSimulationProcessor.Key(g.cv), g => g.ms1_count);
+        }
+
+        public void Process(SimulatedSpectrum spectrum)
+        {
+            string key = RoutedSimulationProcessor.Key(spectrum.FaimsEnabled ? (double?)spectrum.FaimsCv : null);
+            int count;
+            if (!remaining.TryGetValue(key, out count) || count <= 0)
+                throw new InvalidOperationException("Unexpected source CV or excess scan count in strict replay");
+            processor.Process(spectrum);
+            remaining[key] = count - 1;
+        }
+
+        public void VerifyComplete()
+        {
+            if (remaining.Values.Any(n => n != 0))
+                throw new IOException("Strict replay ended before every declared CV scan was processed");
         }
     }
 
@@ -212,13 +372,69 @@ namespace Flash.IDA
                     throw new IOException("Refusing to overwrite an earlier acquisition: " + commandsPath);
 
                 MethodParameters parameters = MethodParameters.Load(methodPath);
+                string planPath = Path.Combine(directory, "replay-plan.json");
+                var serializer = new JavaScriptSerializer();
+                ReplayPlan plan = File.Exists(planPath) ?
+                    serializer.Deserialize<ReplayPlan>(File.ReadAllText(planPath)) : null;
+                if (plan != null) plan.Validate();
+                if (File.Exists(Path.Combine(directory, "replay-consumer.json")))
+                    throw new IOException("Refusing to overwrite an earlier replay completion receipt");
                 using (var stream = new FileStream(commandsPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
                 using (var writer = new StreamWriter(stream, new UTF8Encoding(false)))
-                using (var engine = new NativeSimulationEngine(parameters))
                 {
-                    var processor = new SimulatedAcquisitionProcessor(engine, writer);
-                    new SimulationDirectoryConsumer(directory, processor).Run();
+                    if (plan != null && plan.mode == "recorded-cv")
+                    {
+                        using (var router = new RoutedSimulationProcessor(plan.replay_groups, writer, (cv, route) =>
+                        {
+                            var effective = MethodParameters.Load(methodPath);
+                            effective.Config.Faims.CVValues = cv.HasValue ? new[] { cv.Value } : new double[0];
+                            effective.Config.Faims.MaxCVSkip = 0;
+                            string logFolder = Path.Combine(directory, route);
+                            Directory.CreateDirectory(logFolder);
+                            effective.Config.Runtime.LogDir = logFolder;
+                            File.WriteAllText(Path.Combine(logFolder, "effective-method.json"),
+                                MethodConfigSerializer.Serialize(effective.Config));
+                            return new NativeSimulationEngine(effective);
+                        }))
+                        {
+                            new SimulationDirectoryConsumer(directory, router).Run(router.VerifyComplete);
+                        }
+                    }
+                    else
+                    {
+                        if (plan != null)
+                        {
+                            var configured = new HashSet<string>((parameters.Config.Faims.CVValues ?? new double[0])
+                                .Select(cv => RoutedSimulationProcessor.Key(cv)));
+                            if (configured.Count == 0) configured.Add("off");
+                            var selected = plan.source_groups ?? plan.replay_groups;
+                            if (plan.requested_cv.HasValue)
+                                selected = selected.Where(g => g.cv.HasValue && Math.Abs(g.cv.Value - plan.requested_cv.Value) <= .01).ToArray();
+                            var expected = new HashSet<string>(selected.Select(g => RoutedSimulationProcessor.Key(g.cv)));
+                            if (!expected.SetEquals(configured))
+                                throw new InvalidOperationException("Native-cycle method CVs do not match selected source CVs.");
+                        }
+                        parameters.Config.Runtime.LogDir = Path.Combine(directory, "native_cycle");
+                        Directory.CreateDirectory(parameters.Config.Runtime.LogDir);
+                        File.WriteAllText(Path.Combine(parameters.Config.Runtime.LogDir, "effective-method.json"),
+                            MethodConfigSerializer.Serialize(parameters.Config));
+                        using (var engine = new NativeSimulationEngine(parameters))
+                        {
+                            var processor = new SimulatedAcquisitionProcessor(engine, writer);
+                            if (plan == null)
+                                new SimulationDirectoryConsumer(directory, processor).Run();
+                            else
+                            {
+                                var strict = new StrictReplayProcessor(plan.replay_groups, processor);
+                                new SimulationDirectoryConsumer(directory, strict).Run(strict.VerifyComplete);
+                            }
+                        }
+                    }
                 }
+                if (plan != null)
+                    SimulationProtocol.WriteAtomic(Path.Combine(directory, "replay-consumer.json"),
+                        serializer.Serialize(new { schema_version = 1, mode = plan.mode,
+                            state = "complete", scan_count = plan.scan_count }));
                 Console.WriteLine("Simulation complete. Commands: " + commandsPath);
                 return 0;
             }

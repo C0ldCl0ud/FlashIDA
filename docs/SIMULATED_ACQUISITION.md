@@ -55,8 +55,7 @@ Start the standalone executable with:
 
 The directory must be new: do not reuse one with `consumer_status.json` or
 `commands.tsv` from a previous run. It can be created by the consumer.
-The method must have matching FAIMS settings for the source (v1 supports
-one CV or FAIMS off). This command **does not** connect to Thermo iAPI.
+Without a replay plan the method must have matching single-CV or disabled FAIMS settings. With a replay plan the consumer supports recorded-CV routing or strict native-cycle replay. This command **does not** connect to Thermo iAPI.
 
 ## Supply spectra from a producer
 
@@ -183,8 +182,7 @@ status protocol remain version 1. No acquisition decision is changed by logging.
 * The C++ engine still uses real elapsed time for some scheduling decisions;
   accelerated replay is a software integration test, **not** proof that
   time-sensitive acquisition decisions match a physical Eclipse run.
-* Only one FAIMS CV per simulated run; mismatched method/source FAIMS settings
-  terminate acquisition instead of silently changing conditions.
+* Without a replay plan, use one FAIMS CV or FAIMS off. With a plan, recorded-CV replay isolates native state per CV; strict native-cycle replay rejects mismatched survey commands.
 * C# code runs on Windows and requires the same native OpenMS DLL build as the
   installed FLASHIda engine. No proprietary Thermo dependency should be
   added to commits or to the simulation packet format.
@@ -195,4 +193,31 @@ The standalone NUnit suite validates the managed transport and command handling 
 
 ## Phase-containers compatibility
 
-This port uses the upstream ScanCommand layout, including WitnessProbability. Survey-only replay requires monitor and window scans to be disabled; these commands are rejected rather than mistaken for survey scans. Use one matching FAIMS CV per process. Native compatibility must be verified with the matching OpenMS build.
+This port uses the upstream ScanCommand layout, including WitnessProbability. Survey-only replay requires monitor and window scans to be disabled; these commands are rejected rather than mistaken for survey scans. Native compatibility must be verified with the matching OpenMS build, including concurrent native instances.
+
+## Replay plan: interleaved multi-FAIMS source
+
+The V1 packet format already carries the per-spectrum FAIMS state. New producers
+publish replay-plan.json before the simulator starts. In recorded-cv mode,
+the C# consumer dispatches the chronological stream to separate persistent
+native FLASHIda instances, one per recorded CV, with per-route effective
+methods and log directories. The original method is not modified. Native
+tracking descriptions are passed unmodified to ProcessScan; commands.tsv
+adds a route-namespaced tracking_id plus native_tracking_id, replay_route,
+source_faims_enabled, source_faims_cv and original_scan_number.
+
+For native-cycle mode, the authored FAIMS method CV list must match the
+selected source CVs and one shared native engine is used. A mismatch between
+the next recorded CV and native requested survey CV fails; no spectrum is
+relabeled, discarded or substituted. Both modes check expected per-CV counts
+and publish replay-consumer.json only after successful processing/disposal.
+Older runs without replay-plan.json continue to use strict legacy behavior.
+
+Recorded-CV replay does not reproduce shared adaptive CV selection or
+cross-CV exclusion; it compares independent CV-specific native decisions
+against the same observed MS1 timeline. Strict mode can fail for a recorded
+schedule that differs from live native choices. The fake-engine Windows
+tests establish routing and protocol behavior, not physical instrument
+equivalence or multi-instance compatibility of every native DLL build.
+
+The original thirteen command columns are preserved; five route/source columns are appended. Completion checks run before the consumer publishes its complete status. The completion receipt is written only after native disposal succeeds.

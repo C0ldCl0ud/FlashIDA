@@ -294,7 +294,7 @@ namespace Flash.IDA
             inputTimeout = TimeSpan.FromSeconds(inputTimeoutSeconds);
         }
 
-        public void Run()
+        public void Run(Action verifyComplete = null)
         {
             Directory.CreateDirectory(directory);
             string scans = Path.Combine(directory, "scans");
@@ -360,6 +360,7 @@ namespace Flash.IDA
                     }
                     queue.CompleteAdding();
                     worker.GetAwaiter().GetResult();
+                    if (verifyComplete != null) verifyComplete();
                     status.Finished();
                 }
                 catch (Exception ex)
