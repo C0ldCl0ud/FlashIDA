@@ -13,7 +13,13 @@ namespace Flash.Simulator
             {
                 Console.WriteLine("FLASHIda standalone simulator (no Thermo iAPI required)");
                 Console.WriteLine("Usage: Flash.Simulator.exe --simulate-directory DIRECTORY METHOD.json");
+                Console.WriteLine("       Flash.Simulator.exe --check-runtime");
                 return args != null && args.Length == 1 ? 0 : 2;
+            }
+            if (args.Length == 1 && args[0] == "--check-runtime")
+            {
+                try { SimulationNativeBridge.CheckRuntime(); return 0; }
+                catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
             }
             if (!SimulationAcquisitionCli.IsInvocation(args))
             {

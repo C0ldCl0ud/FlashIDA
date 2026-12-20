@@ -132,7 +132,7 @@ This protects against a stale `idle` snapshot between publishing a file and
 the consumer accepting it. A producer implementing adaptive pacing can otherwise advance at wall-clock rate, preserving the original RT gaps. Pacing is a producer responsibility.
 
 The consumer accepts scans in strict sequence order, never drops a queued
-scan, and only advances the completion counter after native processing and
+scan on successful completion, and only advances the completion counter after native processing and
 command draining return. No progress after the configured input timeout
 (15 minutes by default) fails the run rather than reporting success.
 
@@ -143,13 +143,13 @@ to be acknowledged and an explicit producer completion marker.
 ## Command diagnostics
 
 The command log has one row per command, not one row per isolation window.
-The original eight columns retain their order; five diagnostic columns follow.
+The original thirteen columns retain their order; five route/source columns follow.
 
 | Column | Meaning |
 |---|---|
 | sequence | Input survey sequence associated with logging |
 | rt_seconds | Input survey retention time in seconds, not necessarily the original decision survey |
-| tracking_id | Native command description |
+| tracking_id | Route-namespaced command description in recorded-CV mode; otherwise native description |
 | ms_level | Requested scan level |
 | priority | Native command priority |
 | disposition | survey_echo, agc_empty_ack or unfulfilled |
@@ -160,6 +160,11 @@ The original eight columns retain their order; five diagnostic columns follow.
 | faims_enabled | Native FAIMS flag (0 or 1) |
 | additional_precursor_mzs | Comma-separated stage-0 extra isolation centers |
 | additional_charges | Corresponding comma-separated extra charges |
+| native_tracking_id | Unmodified native command description |
+| replay_route | Route identifier (empty for single engine) |
+| source_faims_enabled | Recorded spectrum FAIMS flag |
+| source_faims_cv | Recorded CV, blank when FAIMS is off |
+| original_scan_number | Recorded instrument scan number |
 
 The mass is supplied by the native engine, not calculated from the isolation
 center. For MS3, these fields still describe stage 0, not the fragment precursor.
@@ -187,7 +192,7 @@ status protocol remain version 1. No acquisition decision is changed by logging.
   installed FLASHIda engine. No proprietary Thermo dependency should be
   added to commits or to the simulation packet format.
 
-For a managed-only build (including CI), pass `/p:CopyNativeDependencies=false` to MSBuild. This skips copying native DLLs and OpenMS shared data; it does not produce a runnable native replay deployment. The default build still requires the native dependencies.
+For a managed-only build (including CI), pass `/p:CopyNativeDependencies=false` to MSBuild. This skips copying native DLLs and OpenMS shared data; it does not produce a runnable native replay deployment. The default build still requires the native dependencies. Override `/p:NativeRuntimeDirectory=C:\\runtime\\bin /p:NativeDataDirectory=C:\\runtime\\share\\OpenMS` to deploy a matching native build. Use a clean output directory when changing runtime versions. An explicitly configured `OPENMS_DATA_PATH` takes precedence over the executable-relative `share/OpenMS` fallback. Run `Flash.Simulator.exe --check-runtime` to test native DLL loading, required exports and data-directory discovery without constructing an acquisition engine; this does not certify ABI semantics.
 
 The standalone NUnit suite validates the managed transport and command handling with a fake engine. Native replay additionally requires a compatible OpenMS build; a passing managed suite alone does not establish native compatibility.
 
@@ -220,4 +225,6 @@ schedule that differs from live native choices. The fake-engine Windows
 tests establish routing and protocol behavior, not physical instrument
 equivalence or multi-instance compatibility of every native DLL build.
 
-The original thirteen command columns are preserved; five route/source columns are appended. Completion checks run before the consumer publishes its complete status. The completion receipt is written only after native disposal succeeds.
+The consumer validates supplied source counts, scan limits, CV selection and completeness claims. Legacy manifests without source counts remain supported but cannot claim full source coverage. Completion checks run before the consumer publishes its complete status. The completion receipt is written only after native disposal succeeds.
+
+On fatal input failure, the consumer lets the active native operation finish but does not start further queued scans. The failed status is retained, and no completion receipt is emitted.

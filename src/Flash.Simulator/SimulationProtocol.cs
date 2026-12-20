@@ -222,14 +222,16 @@ namespace Flash.IDA
             }
         }
 
-        public void Started()
+        public bool TryStarted()
         {
             lock (gate)
             {
+                if (state == "failed") return false;
                 if (processing != 0 || received <= completed)
                     throw new InvalidOperationException("Processing accounting is inconsistent");
                 processing = 1;
                 Publish();
+                return true;
             }
         }
 
@@ -247,7 +249,12 @@ namespace Flash.IDA
 
         public void Finished()
         {
-            lock (gate) { state = "complete"; Publish(); }
+            lock (gate)
+            {
+                if (state == "failed" || received != completed || processing != 0)
+                    throw new InvalidOperationException("Cannot complete an unsuccessful or unfinished replay");
+                state = "complete"; Publish();
+            }
         }
 
         public void Failed(Exception ex)
@@ -310,7 +317,7 @@ namespace Flash.IDA
                     {
                         foreach (var spectrum in queue.GetConsumingEnumerable())
                         {
-                            status.Started();
+                            if (!status.TryStarted()) break;
                             processor.Process(spectrum);
                             status.Completed(spectrum.Sequence);
                         }

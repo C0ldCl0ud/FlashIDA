@@ -9,7 +9,7 @@ namespace Flash.IDA
     /// No instrument callbacks, Thermo iAPI types or proprietary assemblies.
     /// Keep this signature in step with FLASHIdaWrapper and the C++ bridge.
     /// </summary>
-    internal sealed class SimulationNativeBridge : IDisposable
+    public sealed class SimulationNativeBridge : IDisposable
     {
         private const string NativeLibrary = "OpenMS.dll";
 
@@ -35,12 +35,51 @@ namespace Flash.IDA
         public SimulationNativeBridge(MethodParameters method)
         {
             if (method == null) throw new ArgumentNullException("method");
-            string sharePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "share", "OpenMS");
-            Environment.SetEnvironmentVariable("OPENMS_DATA_PATH", sharePath);
+            Environment.SetEnvironmentVariable("OPENMS_DATA_PATH", ResolveDataPath(
+                Environment.GetEnvironmentVariable("OPENMS_DATA_PATH"), AppDomain.CurrentDomain.BaseDirectory));
             instance = CreateFLASHIda(method.ToCppJson());
             if (instance == IntPtr.Zero)
                 throw new InvalidOperationException("Native FLASHIda initialization failed; " +
                     "check the OpenMS.dll build and method configuration");
+        }
+
+        public static string ResolveDataPath(string configured, string baseDirectory)
+        {
+            string path = String.IsNullOrWhiteSpace(configured)
+                ? Path.Combine(baseDirectory, "share", "OpenMS") : configured;
+            path = Path.GetFullPath(path);
+            if (!Directory.Exists(path))
+                throw new DirectoryNotFoundException("OpenMS data directory not found: " + path);
+            return path;
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr LoadLibraryEx(string path, IntPtr reserved, uint flags);
+        [DllImport("kernel32.dll", CharSet = CharSet.Ansi, ExactSpelling = true)]
+        private static extern IntPtr GetProcAddress(IntPtr module, string name);
+        [DllImport("kernel32.dll")]
+        private static extern bool FreeLibrary(IntPtr module);
+
+        public static void CheckRuntime()
+        {
+            string root = AppDomain.CurrentDomain.BaseDirectory;
+            string data = ResolveDataPath(Environment.GetEnvironmentVariable("OPENMS_DATA_PATH"), root);
+            string dll = Path.Combine(root, NativeLibrary);
+            // Load only the deployment's own library; never silently probe a different PATH build.
+            if (!File.Exists(dll)) throw new FileNotFoundException("Missing native library", dll);
+            IntPtr module = LoadLibraryEx(dll, IntPtr.Zero, 0x00001100);
+            if (module == IntPtr.Zero)
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Cannot load " + dll);
+            try
+            {
+                foreach (string name in new[] { "CreateFLASHIda", "DisposeFLASHIda", "ProcessScan", "GetNextScanCommand" })
+                    if (GetProcAddress(module, name) == IntPtr.Zero)
+                        throw new EntryPointNotFoundException(name);
+                Console.WriteLine("Native library: " + dll);
+                Console.WriteLine("OpenMS data: " + data);
+                Console.WriteLine("Required exports present; ABI semantics and native replay remain unverified.");
+            }
+            finally { FreeLibrary(module); }
         }
 
         public int Process(SimulatedSpectrum scan, string description)

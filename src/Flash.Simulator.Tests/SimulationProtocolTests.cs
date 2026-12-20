@@ -307,7 +307,9 @@ namespace Flash.Tests
                     Publish(directory, 1, ScanText(1));
                     run = Task.Run(() => consumer.Run());
                     Assert.IsTrue(entered.Wait(TimeSpan.FromSeconds(5)));
-                    Publish(directory, 2, ScanText(3));
+                    Publish(directory, 2, ScanText(2));
+                    Until(() => Convert.ToInt32(State(directory)["last_received_sequence"]) == 2, "second scan not queued");
+                    Publish(directory, 3, ScanText(4));
                     Until(() => (string)State(directory)["state"] == "failed", "failure not published");
                     Assert.IsFalse(run.IsCompleted, "consumer returned while worker was active");
                     release.Set();
@@ -643,6 +645,60 @@ namespace Flash.Tests
             plan.Validate();
             Assert.AreEqual(0.0, plan.replay_groups[0].cv.Value);
             Assert.IsFalse(plan.replay_groups[1].cv.HasValue);
+        }
+
+        [Test, Category("Tier1")]
+        public void ReplayPlanRejectsInvalidSourceClaims()
+        {
+            var plan = new ReplayPlan { schema_version = 1, mode = "recorded-cv", scan_count = 1,
+                replay_groups = new[] { new ReplayGroup { cv = -40, ms1_count = 1 } },
+                source_groups = new[] { new ReplayGroup { cv = -40, ms1_count = 2 } }, max_scans = 1,
+                all_source_ms1 = false };
+            plan.Validate();
+            plan.all_source_ms1 = true;
+            Assert.Throws<FormatException>(() => plan.Validate());
+            plan.all_source_ms1 = false;
+            plan.requested_cv = -60;
+            Assert.Throws<FormatException>(() => plan.Validate());
+            plan.requested_cv = null;
+            plan.max_scans = 0;
+            Assert.Throws<FormatException>(() => plan.Validate());
+            plan.max_scans = 1;
+            plan.source_groups = new ReplayGroup[] { null };
+            Assert.Throws<FormatException>(() => plan.Validate());
+            plan.source_groups = new[] { new ReplayGroup { cv = -60, ms1_count = 2 } };
+            Assert.Throws<FormatException>(() => plan.Validate());
+        }
+
+        [Test, Category("Tier1")]
+        public void RuntimeDataPathRespectsExplicitConfiguration()
+        {
+            string directory = NewDirectory();
+            try
+            {
+                string fallback = Path.Combine(directory, "share", "OpenMS");
+                Directory.CreateDirectory(fallback);
+                Assert.AreEqual(directory, SimulationNativeBridge.ResolveDataPath(directory, fallback));
+                Assert.AreEqual(fallback, SimulationNativeBridge.ResolveDataPath(null, directory));
+                Assert.Throws<DirectoryNotFoundException>(() =>
+                    SimulationNativeBridge.ResolveDataPath(Path.Combine(directory, "missing"), directory));
+            }
+            finally { DeleteDirectory(directory); }
+        }
+
+        [Test, Category("Tier1")]
+        public void CompletionCallbackFailureDoesNotPublishSuccess()
+        {
+            string directory = NewDirectory();
+            try
+            {
+                Publish(directory, 1, ScanText(1));
+                EndProducer(directory, 1);
+                var consumer = new SimulationDirectoryConsumer(directory, new NoOpProcessor(), 5, 5);
+                Assert.Throws<IOException>(() => consumer.Run(() => { throw new IOException("incomplete routes"); }));
+                Assert.AreEqual("failed", State(directory)["state"]);
+            }
+            finally { DeleteDirectory(directory); }
         }
 
         private static SimulatedSpectrum LoadSample(string input)

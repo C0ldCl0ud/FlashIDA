@@ -221,21 +221,54 @@ namespace Flash.IDA
         public double? requested_cv { get; set; }
         public int? max_scans { get; set; }
 
-        public void Validate()
+        public bool? all_source_ms1 { get; set; }
+
+        private static Dictionary<string, int> Counts(ReplayGroup[] groups)
         {
-            if (schema_version != 1 || (mode != "recorded-cv" && mode != "native-cycle") ||
-                scan_count <= 0 || replay_groups == null || replay_groups.Length == 0)
-                throw new FormatException("Invalid replay-plan.json");
-            var unique = new HashSet<string>();
-            foreach (var group in replay_groups)
+            if (groups == null || groups.Length == 0)
+                throw new FormatException("Missing replay CV groups");
+            var result = new Dictionary<string, int>();
+            foreach (var group in groups)
             {
                 if (group == null || group.ms1_count <= 0 ||
-                    (group.cv.HasValue && (Double.IsNaN(group.cv.Value) || Double.IsInfinity(group.cv.Value))) ||
-                    !unique.Add(RoutedSimulationProcessor.Key(group.cv)))
-                    throw new FormatException("Invalid or duplicate replay CV group");
+                    (group.cv.HasValue && (Double.IsNaN(group.cv.Value) || Double.IsInfinity(group.cv.Value))))
+                    throw new FormatException("Invalid replay CV group");
+                string key = RoutedSimulationProcessor.Key(group.cv);
+                if (result.ContainsKey(key)) throw new FormatException("Duplicate replay CV group");
+                result.Add(key, group.ms1_count);
             }
-            if (replay_groups.Sum(g => (long)g.ms1_count) != scan_count)
+            return result;
+        }
+
+        public void Validate()
+        {
+            if (schema_version != 1 || (mode != "recorded-cv" && mode != "native-cycle") || scan_count <= 0)
+                throw new FormatException("Invalid replay-plan.json");
+            var replay = Counts(replay_groups);
+            // Older V1 manifests may omit source_groups. In that case only replay counts
+            // can be verified; do not infer completeness from omitted source evidence.
+            var source = source_groups == null ? null : Counts(source_groups);
+            if (replay.Values.Sum(n => (long)n) != scan_count)
                 throw new FormatException("Replay group counts disagree with scan count");
+            if (max_scans.HasValue && (max_scans.Value <= 0 || scan_count > max_scans.Value))
+                throw new FormatException("Invalid replay scan limit");
+            if (requested_cv.HasValue && (Double.IsNaN(requested_cv.Value) || Double.IsInfinity(requested_cv.Value) ||
+                replay_groups.Any(g => !g.cv.HasValue || Math.Abs(g.cv.Value - requested_cv.Value) > .01)))
+                throw new FormatException("Requested CV disagrees with replay groups");
+            if (source != null)
+            {
+                foreach (var item in replay)
+                    if (!source.ContainsKey(item.Key) || item.Value > source[item.Key])
+                        throw new FormatException("Replay count exceeds source CV count");
+                long selected = source_groups.Where(g => !requested_cv.HasValue ||
+                    (g.cv.HasValue && Math.Abs(g.cv.Value - requested_cv.Value) <= .01)).Sum(g => (long)g.ms1_count);
+                if (scan_count != Math.Min(selected, max_scans.HasValue ? (long)max_scans.Value : selected))
+                    throw new FormatException("Replay count disagrees with selected source and scan limit");
+                if (all_source_ms1.HasValue && all_source_ms1.Value != (source.Values.Sum(n => (long)n) == scan_count))
+                    throw new FormatException("Incorrect all_source_ms1 flag");
+            }
+            else if (all_source_ms1.HasValue)
+                throw new FormatException("Completeness claim requires source groups");
             if (mode == "native-cycle" && replay_groups.Length > 1 && replay_groups.Any(g => !g.cv.HasValue))
                 throw new FormatException("Native-cycle replay cannot mix FAIMS on/off");
         }
@@ -270,20 +303,23 @@ namespace Flash.IDA
             SimulatedAcquisitionProcessor.WriteHeader(commands);
             try
             {
+                if (groups == null || factory == null) throw new ArgumentNullException();
+                var keys = new HashSet<string>();
+                foreach (var group in groups)
+                    if (group == null || group.ms1_count <= 0 || !keys.Add(Key(group.cv)))
+                        throw new FormatException("Invalid or duplicate route group");
                 for (int i = 0; i < groups.Length; ++i)
                 {
                     var g = groups[i];
                     string routeName = "cv_route_" + (i + 1).ToString(CultureInfo.InvariantCulture);
                     var engine = factory(g.cv, routeName);
-                    routes.Add(Key(g.cv), new Route
-                    {
-                        Engine = engine, Expected = g.ms1_count,
-                        Processor = new SimulatedAcquisitionProcessor(engine, commands, routeName,
-                            writeHeader: false, enforceRoute: true)
-                    });
+                    var entry = new Route { Engine = engine, Expected = g.ms1_count };
+                    routes.Add(Key(g.cv), entry);
+                    entry.Processor = new SimulatedAcquisitionProcessor(engine, commands, routeName,
+                        writeHeader: false, enforceRoute: true);
                 }
             }
-            catch { Dispose(); throw; }
+            catch { try { Dispose(); } catch { /* Preserve construction error. */ } throw; }
         }
 
         public void Process(SimulatedSpectrum scan)
@@ -307,11 +343,14 @@ namespace Flash.IDA
         {
             if (disposed) return;
             disposed = true;
+            var errors = new List<Exception>();
             foreach (var route in routes.Values)
             {
                 var disposable = route.Engine as IDisposable;
-                if (disposable != null) disposable.Dispose();
+                try { if (disposable != null) disposable.Dispose(); }
+                catch (Exception ex) { errors.Add(ex); }
             }
+            if (errors.Count != 0) throw new AggregateException("Route disposal failed", errors);
         }
     }
 
@@ -376,6 +415,7 @@ namespace Flash.IDA
                 var serializer = new JavaScriptSerializer();
                 ReplayPlan plan = File.Exists(planPath) ?
                     serializer.Deserialize<ReplayPlan>(File.ReadAllText(planPath)) : null;
+                if (File.Exists(planPath) && plan == null) throw new FormatException("Invalid replay-plan.json");
                 if (plan != null) plan.Validate();
                 if (File.Exists(Path.Combine(directory, "replay-consumer.json")))
                     throw new IOException("Refusing to overwrite an earlier replay completion receipt");

@@ -13,6 +13,8 @@
     <StartupObject>Flash.Simulator.Program</StartupObject>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <Deterministic>true</Deterministic>
+    <NativeRuntimeDirectory Condition="'$(NativeRuntimeDirectory)' == ''">$(MSBuildProjectDirectory)\..\..\dll</NativeRuntimeDirectory>
+    <NativeDataDirectory Condition="'$(NativeDataDirectory)' == ''">$(MSBuildProjectDirectory)\..\..\share\OpenMS</NativeDataDirectory>
     <CopyNativeDependencies Condition="'$(CopyNativeDependencies)' == ''">true</CopyNativeDependencies>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|x64' ">
@@ -56,17 +58,20 @@
     </None>
   </ItemGroup>
   <ItemGroup Condition="'$(CopyNativeDependencies)' == 'true'">
-    <None Include="..\..\dll\OpenMS.dll"><Link>OpenMS.dll</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></None>
-    <None Include="..\..\dll\OpenSwathAlgo.dll"><Link>OpenSwathAlgo.dll</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></None>
-    <None Include="..\..\dll\Qt6Network.dll"><Link>Qt6Network.dll</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></None>
-    <None Include="..\..\dll\Qt6Core.dll"><Link>Qt6Core.dll</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></None>
-    <None Include="..\..\dll\zlib.dll"><Link>zlib.dll</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></None>
+    <None Include="$(NativeRuntimeDirectory)\*.dll">
+      <Link>%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
   </ItemGroup>
   <ItemGroup Condition="'$(CopyNativeDependencies)' == 'true'">
-    <Content Include="..\..\share\OpenMS\**\*">
+    <Content Include="$(NativeDataDirectory)\**\*">
       <Link>share\OpenMS\%(RecursiveDir)%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>
+  <Target Name="ValidateNativeRuntime" BeforeTargets="PrepareForBuild" Condition="'$(CopyNativeDependencies)' == 'true'">
+    <Error Condition="!Exists('$(NativeRuntimeDirectory)\OpenMS.dll')" Text="Missing OpenMS.dll; set NativeRuntimeDirectory or CopyNativeDependencies=false." />
+    <Error Condition="!Exists('$(NativeDataDirectory)')" Text="Missing OpenMS data; set NativeDataDirectory." />
+  </Target>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>
