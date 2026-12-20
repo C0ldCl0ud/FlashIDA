@@ -55,7 +55,7 @@ Start the standalone executable with:
 
 The directory must be new: do not reuse one with `consumer_status.json` or
 `commands.tsv` from a previous run. It can be created by the consumer.
-Without a replay plan the method must have matching single-CV or disabled FAIMS settings. With a replay plan the consumer supports recorded-CV routing or strict native-cycle replay. This command **does not** connect to Thermo iAPI.
+A complete replay-plan.json is required for every acquisition, including single-CV and FAIMS-off runs. The consumer supports recorded-CV routing or strict native-cycle replay. This command **does not** connect to Thermo iAPI.
 
 ## Supply spectra from a producer
 
@@ -76,6 +76,9 @@ Move-Item "$packet.tmp" $packet
 $done = Join-Path $run "producer_complete.json"
 [IO.File]::WriteAllText("$done.tmp", '{"schema_version":1,"scan_count":1}', $utf8)
 Move-Item "$done.tmp" $done
+$plan = Join-Path $run "replay-plan.json"
+[IO.File]::WriteAllText("$plan.tmp", '{"schema_version":1,"mode":"recorded-cv","scan_count":1,"source_groups":[{"cv":null,"ms1_count":1}],"replay_groups":[{"cv":null,"ms1_count":1}],"requested_cv":null,"max_scans":null,"all_source_ms1":true}', $utf8)
+Move-Item "$plan.tmp" $plan
 .\src\Flash.Simulator\bin\x64\Debug\Flash.Simulator.exe --simulate-directory $run "C:\path\to\method.json"
 $LASTEXITCODE
 Get-Content (Join-Path $run "consumer_status.json")
@@ -187,7 +190,7 @@ status protocol remain version 1. No acquisition decision is changed by logging.
 * The C++ engine still uses real elapsed time for some scheduling decisions;
   accelerated replay is a software integration test, **not** proof that
   time-sensitive acquisition decisions match a physical Eclipse run.
-* Without a replay plan, use one FAIMS CV or FAIMS off. With a plan, recorded-CV replay isolates native state per CV; strict native-cycle replay rejects mismatched survey commands.
+* Recorded-CV replay isolates native state per CV; strict native-cycle replay rejects mismatched survey commands. Both require a complete replay plan.
 * C# code runs on Windows and requires the same native OpenMS DLL build as the
   installed FLASHIda engine. No proprietary Thermo dependency should be
   added to commits or to the simulation packet format.
@@ -216,7 +219,7 @@ selected source CVs and one shared native engine is used. A mismatch between
 the next recorded CV and native requested survey CV fails; no spectrum is
 relabeled, discarded or substituted. Both modes check expected per-CV counts
 and publish replay-consumer.json only after successful processing/disposal.
-Older runs without replay-plan.json continue to use strict legacy behavior.
+Missing or incomplete replay plans are rejected before native initialization.
 
 Recorded-CV replay does not reproduce shared adaptive CV selection or
 cross-CV exclusion; it compares independent CV-specific native decisions
@@ -225,6 +228,6 @@ schedule that differs from live native choices. The fake-engine Windows
 tests establish routing and protocol behavior, not physical instrument
 equivalence or multi-instance compatibility of every native DLL build.
 
-The consumer validates supplied source counts, scan limits, CV selection and completeness claims. Legacy manifests without source counts remain supported but cannot claim full source coverage. Completion checks run before the consumer publishes its complete status. The completion receipt is written only after native disposal succeeds.
+The required manifest includes schema_version, mode, scan_count, source_groups, replay_groups and all_source_ms1. Optional requested_cv and max_scans may be null. The consumer validates source counts, scan limits, CV selection and completeness claims. Completion checks run before the consumer publishes its complete status. The completion receipt is written only after native disposal succeeds.
 
 On fatal input failure, the consumer lets the active native operation finish but does not start further queued scans. The failed status is retained, and no completion receipt is emitted.

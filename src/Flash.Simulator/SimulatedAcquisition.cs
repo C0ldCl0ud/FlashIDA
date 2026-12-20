@@ -245,9 +245,9 @@ namespace Flash.IDA
             if (schema_version != 1 || (mode != "recorded-cv" && mode != "native-cycle") || scan_count <= 0)
                 throw new FormatException("Invalid replay-plan.json");
             var replay = Counts(replay_groups);
-            // Older V1 manifests may omit source_groups. In that case only replay counts
-            // can be verified; do not infer completeness from omitted source evidence.
-            var source = source_groups == null ? null : Counts(source_groups);
+            var source = Counts(source_groups);
+            if (!all_source_ms1.HasValue)
+                throw new FormatException("Missing all_source_ms1 flag");
             if (replay.Values.Sum(n => (long)n) != scan_count)
                 throw new FormatException("Replay group counts disagree with scan count");
             if (max_scans.HasValue && (max_scans.Value <= 0 || scan_count > max_scans.Value))
@@ -255,20 +255,15 @@ namespace Flash.IDA
             if (requested_cv.HasValue && (Double.IsNaN(requested_cv.Value) || Double.IsInfinity(requested_cv.Value) ||
                 replay_groups.Any(g => !g.cv.HasValue || Math.Abs(g.cv.Value - requested_cv.Value) > .01)))
                 throw new FormatException("Requested CV disagrees with replay groups");
-            if (source != null)
-            {
-                foreach (var item in replay)
-                    if (!source.ContainsKey(item.Key) || item.Value > source[item.Key])
-                        throw new FormatException("Replay count exceeds source CV count");
-                long selected = source_groups.Where(g => !requested_cv.HasValue ||
-                    (g.cv.HasValue && Math.Abs(g.cv.Value - requested_cv.Value) <= .01)).Sum(g => (long)g.ms1_count);
-                if (scan_count != Math.Min(selected, max_scans.HasValue ? (long)max_scans.Value : selected))
-                    throw new FormatException("Replay count disagrees with selected source and scan limit");
-                if (all_source_ms1.HasValue && all_source_ms1.Value != (source.Values.Sum(n => (long)n) == scan_count))
-                    throw new FormatException("Incorrect all_source_ms1 flag");
-            }
-            else if (all_source_ms1.HasValue)
-                throw new FormatException("Completeness claim requires source groups");
+            foreach (var item in replay)
+                if (!source.ContainsKey(item.Key) || item.Value > source[item.Key])
+                    throw new FormatException("Replay count exceeds source CV count");
+            long selected = source_groups.Where(g => !requested_cv.HasValue ||
+                (g.cv.HasValue && Math.Abs(g.cv.Value - requested_cv.Value) <= .01)).Sum(g => (long)g.ms1_count);
+            if (scan_count != Math.Min(selected, max_scans.HasValue ? (long)max_scans.Value : selected))
+                throw new FormatException("Replay count disagrees with selected source and scan limit");
+            if (all_source_ms1.Value != (source.Values.Sum(n => (long)n) == scan_count))
+                throw new FormatException("Incorrect all_source_ms1 flag");
             if (mode == "native-cycle" && replay_groups.Length > 1 && replay_groups.Any(g => !g.cv.HasValue))
                 throw new FormatException("Native-cycle replay cannot mix FAIMS on/off");
         }
@@ -410,19 +405,19 @@ namespace Flash.IDA
                 if (File.Exists(commandsPath))
                     throw new IOException("Refusing to overwrite an earlier acquisition: " + commandsPath);
 
-                MethodParameters parameters = MethodParameters.Load(methodPath);
                 string planPath = Path.Combine(directory, "replay-plan.json");
+                if (!File.Exists(planPath)) throw new FileNotFoundException("Required replay plan not found", planPath);
                 var serializer = new JavaScriptSerializer();
-                ReplayPlan plan = File.Exists(planPath) ?
-                    serializer.Deserialize<ReplayPlan>(File.ReadAllText(planPath)) : null;
-                if (File.Exists(planPath) && plan == null) throw new FormatException("Invalid replay-plan.json");
-                if (plan != null) plan.Validate();
+                ReplayPlan plan = serializer.Deserialize<ReplayPlan>(File.ReadAllText(planPath));
+                if (plan == null) throw new FormatException("Invalid replay-plan.json");
+                plan.Validate();
+                MethodParameters parameters = MethodParameters.Load(methodPath);
                 if (File.Exists(Path.Combine(directory, "replay-consumer.json")))
                     throw new IOException("Refusing to overwrite an earlier replay completion receipt");
                 using (var stream = new FileStream(commandsPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
                 using (var writer = new StreamWriter(stream, new UTF8Encoding(false)))
                 {
-                    if (plan != null && plan.mode == "recorded-cv")
+                    if (plan.mode == "recorded-cv")
                     {
                         using (var router = new RoutedSimulationProcessor(plan.replay_groups, writer, (cv, route) =>
                         {
@@ -442,18 +437,15 @@ namespace Flash.IDA
                     }
                     else
                     {
-                        if (plan != null)
-                        {
-                            var configured = new HashSet<string>((parameters.Config.Faims.CVValues ?? new double[0])
-                                .Select(cv => RoutedSimulationProcessor.Key(cv)));
-                            if (configured.Count == 0) configured.Add("off");
-                            var selected = plan.source_groups ?? plan.replay_groups;
-                            if (plan.requested_cv.HasValue)
-                                selected = selected.Where(g => g.cv.HasValue && Math.Abs(g.cv.Value - plan.requested_cv.Value) <= .01).ToArray();
-                            var expected = new HashSet<string>(selected.Select(g => RoutedSimulationProcessor.Key(g.cv)));
-                            if (!expected.SetEquals(configured))
-                                throw new InvalidOperationException("Native-cycle method CVs do not match selected source CVs.");
-                        }
+                        var configured = new HashSet<string>((parameters.Config.Faims.CVValues ?? new double[0])
+                            .Select(cv => RoutedSimulationProcessor.Key(cv)));
+                        if (configured.Count == 0) configured.Add("off");
+                        var selected = plan.source_groups;
+                        if (plan.requested_cv.HasValue)
+                            selected = selected.Where(g => g.cv.HasValue && Math.Abs(g.cv.Value - plan.requested_cv.Value) <= .01).ToArray();
+                        var expected = new HashSet<string>(selected.Select(g => RoutedSimulationProcessor.Key(g.cv)));
+                        if (!expected.SetEquals(configured))
+                            throw new InvalidOperationException("Native-cycle method CVs do not match selected source CVs.");
                         parameters.Config.Runtime.LogDir = Path.Combine(directory, "native_cycle");
                         Directory.CreateDirectory(parameters.Config.Runtime.LogDir);
                         File.WriteAllText(Path.Combine(parameters.Config.Runtime.LogDir, "effective-method.json"),
@@ -461,20 +453,14 @@ namespace Flash.IDA
                         using (var engine = new NativeSimulationEngine(parameters))
                         {
                             var processor = new SimulatedAcquisitionProcessor(engine, writer);
-                            if (plan == null)
-                                new SimulationDirectoryConsumer(directory, processor).Run();
-                            else
-                            {
-                                var strict = new StrictReplayProcessor(plan.replay_groups, processor);
-                                new SimulationDirectoryConsumer(directory, strict).Run(strict.VerifyComplete);
-                            }
+                            var strict = new StrictReplayProcessor(plan.replay_groups, processor);
+                            new SimulationDirectoryConsumer(directory, strict).Run(strict.VerifyComplete);
                         }
                     }
                 }
-                if (plan != null)
-                    SimulationProtocol.WriteAtomic(Path.Combine(directory, "replay-consumer.json"),
-                        serializer.Serialize(new { schema_version = 1, mode = plan.mode,
-                            state = "complete", scan_count = plan.scan_count }));
+                SimulationProtocol.WriteAtomic(Path.Combine(directory, "replay-consumer.json"),
+                    serializer.Serialize(new { schema_version = 1, mode = plan.mode,
+                        state = "complete", scan_count = plan.scan_count }));
                 Console.WriteLine("Simulation complete. Commands: " + commandsPath);
                 return 0;
             }

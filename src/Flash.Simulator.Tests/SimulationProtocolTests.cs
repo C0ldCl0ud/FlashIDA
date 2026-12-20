@@ -608,7 +608,10 @@ namespace Flash.Tests
         {
             var plan = new ReplayPlan { schema_version = 1, mode = "recorded-cv", scan_count = 2,
                 replay_groups = new[] {new ReplayGroup { cv = 0, ms1_count = 1 },
-                    new ReplayGroup { cv = null, ms1_count = 1 }} };
+                    new ReplayGroup { cv = null, ms1_count = 1 }},
+                source_groups = new[] {new ReplayGroup { cv = 0, ms1_count = 1 },
+                    new ReplayGroup { cv = null, ms1_count = 1 }},
+                all_source_ms1 = true };
             plan.Validate();
             plan.mode = "native-cycle";
             Assert.Throws<FormatException>(() => plan.Validate());
@@ -640,7 +643,8 @@ namespace Flash.Tests
         public void PythonManifestDeserializesZeroAndMissingCvSeparately()
         {
             string json = "{\"schema_version\":1,\"mode\":\"recorded-cv\",\"scan_count\":2," +
-                "\"replay_groups\":[{\"cv\":0,\"ms1_count\":1},{\"cv\":null,\"ms1_count\":1}]}";
+                "\"replay_groups\":[{\"cv\":0,\"ms1_count\":1},{\"cv\":null,\"ms1_count\":1}]," +
+                "\"source_groups\":[{\"cv\":0,\"ms1_count\":1},{\"cv\":null,\"ms1_count\":1}],\"all_source_ms1\":true}";
             var plan = new JavaScriptSerializer().Deserialize<ReplayPlan>(json);
             plan.Validate();
             Assert.AreEqual(0.0, plan.replay_groups[0].cv.Value);
@@ -697,6 +701,33 @@ namespace Flash.Tests
                 var consumer = new SimulationDirectoryConsumer(directory, new NoOpProcessor(), 5, 5);
                 Assert.Throws<IOException>(() => consumer.Run(() => { throw new IOException("incomplete routes"); }));
                 Assert.AreEqual("failed", State(directory)["state"]);
+            }
+            finally { DeleteDirectory(directory); }
+        }
+
+        [Test, Category("Tier1")]
+        public void ReplayPlanRequiresSourceEvidenceAndCompletenessFlag()
+        {
+            var plan = new ReplayPlan { schema_version = 1, mode = "recorded-cv", scan_count = 1,
+                replay_groups = new[] { new ReplayGroup { cv = -40, ms1_count = 1 } } };
+            Assert.Throws<FormatException>(() => plan.Validate());
+            plan.source_groups = plan.replay_groups;
+            Assert.Throws<FormatException>(() => plan.Validate());
+            plan.all_source_ms1 = true;
+            plan.Validate();
+        }
+
+        [Test, Category("Tier1")]
+        public void CliRejectsMissingManifestBeforeNativeInitialization()
+        {
+            string directory = NewDirectory();
+            try
+            {
+                string method = Path.Combine(directory, "method.json");
+                File.WriteAllText(method, "{}");
+                Assert.AreEqual(1, SimulationAcquisitionCli.Run(new[] { "--simulate-directory", directory, method }));
+                Assert.IsFalse(File.Exists(Path.Combine(directory, "commands.tsv")));
+                Assert.IsFalse(File.Exists(Path.Combine(directory, "consumer_status.json")));
             }
             finally { DeleteDirectory(directory); }
         }
