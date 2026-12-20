@@ -189,6 +189,8 @@ status protocol remain version 1. No acquisition decision is changed by logging.
   installed FLASHIda engine. No proprietary Thermo dependency should be
   added to commits or to the simulation packet format.
 
+For a managed-only build (including CI), pass `/p:CopyNativeDependencies=false` to MSBuild. This skips copying native DLLs and OpenMS shared data; it does not produce a runnable native replay deployment. The default build still requires the native dependencies.
+
 The standalone NUnit suite validates the managed transport and command handling with a fake engine. Native replay additionally requires a compatible OpenMS build; a passing managed suite alone does not establish native compatibility.
 
 ## Phase-containers compatibility

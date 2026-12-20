@@ -13,6 +13,7 @@
     <StartupObject>Flash.Simulator.Program</StartupObject>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <Deterministic>true</Deterministic>
+    <CopyNativeDependencies Condition="'$(CopyNativeDependencies)' == ''">true</CopyNativeDependencies>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|x64' ">
     <PlatformTarget>x64</PlatformTarget>
@@ -53,13 +54,15 @@
       <Link>method.json</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+  </ItemGroup>
+  <ItemGroup Condition="'$(CopyNativeDependencies)' == 'true'">
     <None Include="..\..\dll\OpenMS.dll"><Link>OpenMS.dll</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></None>
     <None Include="..\..\dll\OpenSwathAlgo.dll"><Link>OpenSwathAlgo.dll</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></None>
     <None Include="..\..\dll\Qt6Network.dll"><Link>Qt6Network.dll</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></None>
     <None Include="..\..\dll\Qt6Core.dll"><Link>Qt6Core.dll</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></None>
     <None Include="..\..\dll\zlib.dll"><Link>zlib.dll</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></None>
   </ItemGroup>
-  <ItemGroup>
+  <ItemGroup Condition="'$(CopyNativeDependencies)' == 'true'">
     <Content Include="..\..\share\OpenMS\**\*">
       <Link>share\OpenMS\%(RecursiveDir)%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

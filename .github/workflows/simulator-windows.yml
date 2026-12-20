@@ -40,7 +40,7 @@ jobs:
       - name: Restore standalone NUnit packages
         run: nuget restore .\src\Flash.Simulator.sln -NonInteractive
       - name: Compile simulator and tests (no Thermo assemblies)
-        run: msbuild .\src\Flash.Simulator.sln /m /t:Build /p:Configuration=Debug /p:Platform=x64 /verbosity:minimal
+        run: msbuild .\src\Flash.Simulator.sln /m /t:Build /p:Configuration=Debug /p:Platform=x64 /p:CopyNativeDependencies=false /verbosity:minimal
       - name: Run simulation tests against standalone executable
         shell: pwsh
         run: '& ".\src\packages\NUnit.ConsoleRunner.3.16.3\tools\nunit3-console.exe" ".\src\Flash.Simulator.Tests\bin\x64\Debug\Flash.Simulator.Tests.dll" --noresult'
